@@ -46,15 +46,15 @@
 
   .cover{position:relative;aspect-ratio:16/10;overflow:hidden;
     background:linear-gradient(135deg,#1b2436,#141a26)}
-  .cover img{width:100%;height:100%;object-fit:cover;display:block}
-  .cover .ph{position:absolute;inset:0;display:grid;place-items:center;
+  .cover img{position:relative;z-index:1;width:100%;height:100%;object-fit:cover;display:block}
+  .cover .ph{position:absolute;inset:0;z-index:0;display:grid;place-items:center;
     font-size:52px;font-weight:800;color:rgba(255,255,255,.92);
     background:linear-gradient(135deg,var(--c1,#2a4a7a),var(--c2,#3a6ea5));letter-spacing:.02em}
   .cover .ph::after{content:"";position:absolute;inset:0;
     background:radial-gradient(120% 90% at 20% 10%,rgba(255,255,255,.18),transparent 60%)}
-  .cover .tag{position:absolute;top:10px;left:10px;font-size:11px;font-weight:600;padding:4px 7px;border-radius:7px;
+  .cover .tag{position:absolute;z-index:2;top:10px;left:10px;font-size:11px;font-weight:600;padding:4px 7px;border-radius:7px;
     background:rgba(8,10,15,.66);border:1px solid rgba(255,255,255,.16);backdrop-filter:blur(8px);color:#cdd4e2}
-  .cover .ver{position:absolute;top:10px;right:10px;font-size:11px;font-family:var(--mono);padding:4px 7px;border-radius:7px;
+  .cover .ver{position:absolute;z-index:2;top:10px;right:10px;font-size:11px;font-family:var(--mono);padding:4px 7px;border-radius:7px;
     background:rgba(8,10,15,.66);border:1px solid rgba(255,255,255,.16);color:#a9b3c4;backdrop-filter:blur(8px)}
 
   .body{padding:13px 15px 15px;display:flex;flex-direction:column;gap:7px;flex:1}
