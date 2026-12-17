@@ -249,7 +249,7 @@
       ? '<img src="' + esc(d.cover) + '" alt="" loading="lazy" onerror="this.remove()">' +
         '<span class="ph" style="--c1:' + d.c1 + ';--c2:' + d.c2 + '">' + esc(d.initial) + '</span>'
       : '<span class="ph" style="--c1:' + d.c1 + ';--c2:' + d.c2 + '">' + esc(d.initial) + '</span>';
-    return '<a class="card" href="' + esc(d.href) + '" data-k="' +
+    return '<a class="card" href="' + esc(d.href) + '" target="_blank" rel="noopener" data-k="' +
       esc((d.title + ' ' + d.desc + ' ' + d.dir).toLowerCase()) + '">' +
       '<div class="cover">' + coverInner +
         '<span class="tag">油猴脚本</span>' +
