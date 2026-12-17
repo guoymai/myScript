@@ -176,13 +176,27 @@
     };
   }
 
-  /* 从说明页 HTML 取标题与描述 */
+  /* 从说明页 HTML 取标题、描述；没有 meta description 时退回首段正文 */
   function parseHtml(text) {
     var s = String(text || '');
     var t = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(s);
     var d = /<meta[^>]+name=["']description["'][^>]+content=["']([^"']*)["']/i.exec(s) ||
             /<meta[^>]+content=["']([^"']*)["'][^>]+name=["']description["']/i.exec(s);
-    return { title: t ? t[1].trim() : '', desc: d ? d[1].trim() : '' };
+    var sub = /<p[^>]*class=["'][^"']*\bsub\b[^"']*["'][^>]*>([\s\S]*?)<\/p>/i.exec(s) ||
+              /<p[^>]*>([\s\S]*?)<\/p>/i.exec(s);
+    function clean(x) {
+      return String(x || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+    }
+    var desc = d ? clean(d[1]) : '';
+    if (!desc && sub) desc = clean(sub[1]).slice(0, 120);
+    return { title: t ? clean(t[1]) : '', desc: desc };
+  }
+
+  /* 标题里的版本号拆出来，单独显示成角标 */
+  function splitTitle(t) {
+    var m = /^(.*?)[\s·\-|]*v?(\d+(?:\.\d+){1,3})\s*$/i.exec(t || '');
+    if (m && m[1]) return { title: m[1].trim(), version: m[2] };
+    return { title: (t || '').trim(), version: '' };
   }
 
   function humanSize(n) {
@@ -215,9 +229,10 @@
     return Promise.all(jobs).then(function (res) {
       var us = res[0] || {};
       var ph = res[1] || {};
-      var title = us.name || dirName;
-      var desc = us.desc || ph.desc || (ph.title ? ph.title : '');
-      if (us.name && ph.title && ph.title !== us.name && !us.desc) desc = ph.title;
+      var fromTitle = splitTitle(ph.title);
+      var title = us.name || fromTitle.title || dirName;
+      var version = us.version || fromTitle.version || '';
+      var desc = us.desc || ph.desc || '';
       var href = htmlFile ? rawPath(dirName, htmlFile.name)
         : ('https://github.com/' + OWNER + '/' + REPO + '/tree/' + BRANCH + '/' + encodeURIComponent(dirName));
       var cover = coverFile ? rawPath(dirName, coverFile.name) : '';
