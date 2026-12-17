@@ -3694,15 +3694,29 @@
     document.getElementById('btnInstall').querySelector('.lbl').textContent =
       reason === 'file' ? '尝试安装到浏览器' : '下载脚本';
     setHint(reason === 'missing'
-      ? '这个目录里没找到 <code>image-gallery-grabber.user.js</code>，点按钮会把内嵌脚本保存成文件。'
+      ? '线上目录里没有 <code>image-gallery-grabber.user.js</code>（探测返回 404），浏览器无法把请求交给脚本管理器，' +
+        '所以只能退成「下载脚本」：点按钮会保存文件，装完脚本管理器仍可正常识别；或者直接点「复制脚本」粘贴安装。'
       : '点「尝试安装到浏览器」会直接请求脚本并交给脚本管理器安装；万一本页没弹出安装页，点「复制脚本」，到管理器里新建脚本粘贴保存即可。');
+  }
+
+  /* 探测同目录脚本是否存在：先 HEAD（省流量），不可用再 GET 取头部几十字节确认真是 UserScript */
+  function probeInstallFile() {
+    function viaGet() {
+      return fetch(INSTALL_FILE, { cache: 'no-store' }).then(function (r) {
+        if (!r || !r.ok) return false;
+        return r.text().then(function (t) { return /==UserScript==/.test(String(t).slice(0, 400)); });
+      }, function () { return false; });
+    }
+    return fetch(INSTALL_FILE, { method: 'HEAD', cache: 'no-store' }).then(function (r) {
+      return !!(r && r.ok);
+    }, function () { return false; }).then(function (ok) {
+      return ok ? true : viaGet();
+    });
   }
 
   function detectInstallMode() {
     if (!/^https?:$/.test(location.protocol)) { setFallbackMode('file'); return; }
-    fetch(INSTALL_FILE, { method: 'HEAD', cache: 'no-store' }).then(function (r) {
-      if (r && r.ok) setDirectMode(); else setFallbackMode('missing');
-    }, function () { setFallbackMode('missing'); });
+    probeInstallFile().then(function (ok) { ok ? setDirectMode() : setFallbackMode('missing'); });
   }
 
   function downloadScript() {
