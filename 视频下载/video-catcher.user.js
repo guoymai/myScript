@@ -2,8 +2,8 @@
 // @name         视频嗅探 · 网页视频下载器（可选分辨率）
 // @name:en      Video Catcher · Page Video Downloader
 // @namespace    dumate.video-catcher
-// @version      1.1.1
-// @description  嗅探当前页面上的视频：读取 <video>、拦截已加载的 mp4/m3u8 请求，解析 HLS 主播放列表的分辨率档位，按你选定的分辨率下载成单个文件；对 x.com（X）做了专门适配：优先抓取「音视频合一」的 mp4 直链，音轨分离源在下载视频后自动附带音频轨，不再下载出无声视频。
+// @version      1.2.0
+// @description  嗅探当前页面上的视频：读取 <video>、拦截已加载的 mp4/m3u8 请求，解析 HLS 主播放列表的分辨率档位，按你选定的分辨率下载成单个文件；对 x.com（X）做了专门适配：优先抓取「音视频合一」的 mp4 直链，音轨分离源在下载视频后自动附带音频轨，不再下载出无声视频；每 24 小时自动检查新版本，发现新版会在面板提示并可一键安装。
 // @author       DuMate
 // @license      MIT
 // @match        *://*/*
@@ -13,7 +13,10 @@
 // @grant        GM_getValue
 // @grant        GM_setValue
 // @grant        GM_registerMenuCommand
+// @grant        GM_openInTab
 // @grant        unsafeWindow
+// @updateURL    https://raw.githubusercontent.com/guoymai/myScript/master/%E8%A7%86%E9%A2%91%E4%B8%8B%E8%BD%BD/video-catcher.user.js
+// @downloadURL  https://raw.githubusercontent.com/guoymai/myScript/master/%E8%A7%86%E9%A2%91%E4%B8%8B%E8%BD%BD/video-catcher.user.js
 // @connect      *
 // @run-at       document-start
 // @noframes
@@ -24,13 +27,13 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.1.1';
+  var VERSION = '1.2.0';
 
   /* ============================================================
    * 0. 常量与默认配置
    * ============================================================ */
 
-  var STORE_KEY = { settings: 'vc.settings.v1' };
+  var STORE_KEY = { settings: 'vc.settings.v1', upd: 'vc.upd.v1' };
 
   /* pref：默认画质偏好
    *   max  最高可用
@@ -76,7 +79,8 @@
     xhr: typeof GM_xmlhttpRequest === 'function',
     get: typeof GM_getValue === 'function',
     set: typeof GM_setValue === 'function',
-    menu: typeof GM_registerMenuCommand === 'function'
+    menu: typeof GM_registerMenuCommand === 'function',
+    openTab: typeof GM_openInTab === 'function'
   };
 
   /* ============================================================
@@ -1608,6 +1612,8 @@
     + '.vc-mini{border:1px solid #dfe3ea;background:#fff;color:#3c4450;border-radius:8px;padding:4px 8px;'
     + 'font-size:12px;cursor:pointer}'
     + '.vc-mini:hover{background:#f4f6f9}'
+    + '.vc-upd{color:#3b6fe0!important;border-color:#9db9f2!important;background:#eef3ff!important;font-weight:600}'
+    + '.vc-upd:hover{background:#e2ebff!important}'
     + '.vc-settings{display:flex;flex-wrap:wrap;align-items:center;gap:6px 7px;padding:9px 12px;background:#f7f8fa;border-bottom:1px solid #eceef2;font-size:11.5px;color:#5b636e}'
     + '.vc-settings select{border:1px solid #dfe3ea;border-radius:8px;padding:3px 5px;font-size:11.5px;background:#fff;color:#1f2328}'
     + '.vc-seg{border:1px solid #dfe3ea;background:#fff;color:#3c4450;border-radius:7px;padding:3px 8px;font-size:11.5px;cursor:pointer}'
@@ -1707,10 +1713,14 @@
     var head = el('div', 'vc-head');
     head.appendChild(el('div', 'vc-title', '视频嗅探'));
     var acts = el('div', 'vc-head-actions');
+    var updBadge = el('button', 'vc-mini vc-upd');
+    updBadge.style.display = 'none';
+    updBadge.onclick = function () { updOpenInstallPage(); };
     var rescan = el('button', 'vc-mini', '重新扫描');
     var btnAll = el('button', 'vc-mini', '全部下载');
     btnAll.title = '把列出的视频按默认画质加入下载队列';
     var close = el('button', 'vc-mini', '关闭');
+    acts.appendChild(updBadge);
     acts.appendChild(btnAll);
     acts.appendChild(rescan);
     acts.appendChild(close);
@@ -1831,6 +1841,7 @@
 
     State.ui = {
       root: root, fab: fab, fabText: fabText, panel: panel, list: list, note: note,
+      updBadge: updBadge,
       prefSel: prefSel, blockBtn: blockBtn, toast: toastEl,
       btnAll: btnAll, modeBtns: modeBtns, parallelSel: parallelSel,
       autoToggle: autoToggle, pagesSel: pagesSel, pinToggle: pinToggle,
@@ -2168,6 +2179,7 @@
 
   function boot() {
     State.settings = loadSettings();
+    updLoad();
 
     Net.on(function (item) {
       /* pbs.twimg.com 的视频封面（amplify_video_thumb/<id>）按媒体 ID 归给对应视频 */
@@ -2181,6 +2193,7 @@
       if (!document.body) return;
       buildUI();
       scanDom();
+      renderUpdBadge();
       if (State.settings.pinVideos !== false) Pins.start();
 
       /* 页面内已有的资源（脚本晚启动时） */
@@ -2191,8 +2204,16 @@
         }
       } catch (e) { /* ignore */ }
 
+      /* 每 24 小时静默检查一次更新；手动检查走菜单命令 */
+      setTimeout(function () {
+        try {
+          if (Date.now() - ((Upd.data && Upd.data.lastCheck) || 0) > UPDATE_INTERVAL) checkUpdate(false);
+        } catch (e) { /* ignore */ }
+      }, 8000);
+
       if (hasGM.menu) {
         GM_registerMenuCommand('视频嗅探 · 打开面板', function () { togglePanel(true); });
+        GM_registerMenuCommand('视频嗅探 · 检查更新', function () { checkUpdate(true); });
         GM_registerMenuCommand('视频嗅探 · 重新扫描', function () { togglePanel(true); rescanAll(); });
         GM_registerMenuCommand('视频嗅探 · 下载方式：' + (State.settings.mode === 'parallel' ? '并行' : '按序'), function () {
           State.settings.mode = State.settings.mode === 'parallel' ? 'serial' : 'parallel';
@@ -2245,7 +2266,119 @@
   }
 
   /* ============================================================
-   * 13. 导出核心函数（供 Node 单测 / 控制台调试）
+   * 13. 自动检查更新（GitHub master 为唯一更新源）
+   * ============================================================ */
+
+  var UPDATE_URLS = [
+    'https://raw.githubusercontent.com/guoymai/myScript/master/%E8%A7%86%E9%A2%91%E4%B8%8B%E8%BD%BD/video-catcher.user.js',
+    'https://cdn.jsdelivr.net/gh/guoymai/myScript@master/%E8%A7%86%E9%A2%91%E4%B8%8B%E8%BD%BD/video-catcher.user.js'
+  ];
+  var UPDATE_INTERVAL = 24 * 3600 * 1000;   /* 24 小时静默检查一次 */
+  var Upd = { data: { lastCheck: 0, latest: '', log: [] } };
+
+  /* 版本比较：'1.10.0' > '1.9.9'；返回 -1/0/1 */
+  function cmpVersion(a, b) {
+    var pa = String(a || '').replace(/^v/i, '').split('.');
+    var pb = String(b || '').replace(/^v/i, '').split('.');
+    var n = Math.max(pa.length, pb.length);
+    for (var i = 0; i < n; i++) {
+      var x = parseInt(pa[i], 10) || 0;
+      var y = parseInt(pb[i], 10) || 0;
+      if (x !== y) return x > y ? 1 : -1;
+    }
+    return 0;
+  }
+
+  /* 从脚本头部元数据块解析 @version */
+  function parseVersionHead(text) {
+    if (!text) return null;
+    var lines = text.split(/\r?\n/).slice(0, 50);
+    for (var i = 0; i < lines.length; i++) {
+      var m = /@version\s+v?(\d+(?:\.\d+){1,3})\s*$/.exec(lines[i]);
+      if (m) return m[1];
+    }
+    return null;
+  }
+
+  function updLoad() {
+    var d = Store.get(STORE_KEY.upd, null);
+    if (d && typeof d === 'object') {
+      Upd.data = d;
+      if (!Upd.data.log) Upd.data.log = [];
+    }
+    /* 本地版本已追上记录的最新版（用户装了新版）：清掉徽标数据 */
+    if (Upd.data.latest && cmpVersion(VERSION, Upd.data.latest) >= 0) Upd.data.latest = '';
+  }
+
+  function updSave() { Store.set(STORE_KEY.upd, Upd.data); }
+
+  /* 依次尝试各更新源，返回远端 @version；全部失败则 reject */
+  function fetchRemoteVersion() {
+    var i = 0;
+    function tryNext() {
+      if (i >= UPDATE_URLS.length) return Promise.reject(new Error('更新源不可达'));
+      var url = UPDATE_URLS[i++];
+      return httpGet({ url: url, type: 'text', timeout: 15000 }).then(function (text) {
+        var v = parseVersionHead(text);
+        if (!v) throw new Error('响应里没有版本号');
+        return v;
+      }).catch(function () { return tryNext(); });
+    }
+    return tryNext();
+  }
+
+  /* 打开 raw .user.js：脚本管理器会拦截并弹出更新安装 */
+  function updOpenInstallPage() {
+    try {
+      if (hasGM.openTab) { GM_openInTab(UPDATE_URLS[0], { active: true }); return; }
+    } catch (e) { /* ignore */ }
+    try { window.open(UPDATE_URLS[0], '_blank'); } catch (e) { toast('请从脚本主页重新安装新版本'); }
+  }
+
+  function renderUpdBadge() {
+    if (!State.ui || !State.ui.updBadge) return;
+    var latest = Upd.data.latest;
+    var b = State.ui.updBadge;
+    if (!latest || cmpVersion(latest, VERSION) <= 0) { b.style.display = 'none'; return; }
+    b.style.display = '';
+    b.textContent = '新 v' + latest;
+    b.title = '发现新版本 v' + latest + '（当前 v' + VERSION + '），点击打开安装页';
+  }
+
+  /* 记录：lastCheck 最后检查时间、latest 发现的新版本号、log 最近发现列表（去重，最多 8 条） */
+  function applyUpdate(remoteV, manual) {
+    var d = Upd.data;
+    d.lastCheck = Date.now();
+    if (remoteV) d.latest = remoteV;
+    var newer = remoteV && cmpVersion(remoteV, VERSION) > 0;
+    if (newer) {
+      var seen = false;
+      for (var i = 0; i < d.log.length; i++) { if (d.log[i].v === remoteV) { seen = true; break; } }
+      if (!seen) {
+        d.log.unshift({ v: remoteV, at: Date.now() });
+        if (d.log.length > 8) d.log.length = 8;
+        toast('发现新版本 v' + remoteV + (manual ? '，正在打开安装页' : '，面板右上角可安装'), 6000);
+      } else if (manual) {
+        toast('发现新版本 v' + remoteV + '，正在打开安装页', 5000);
+      }
+      if (manual) updOpenInstallPage();
+    } else if (manual) {
+      toast('已是最新版本 v' + VERSION, 4000);
+    }
+    updSave();
+    renderUpdBadge();
+  }
+
+  function checkUpdate(manual) {
+    fetchRemoteVersion().then(function (v) {
+      applyUpdate(v, manual);
+    }).catch(function (e) {
+      if (manual) toast('检查更新失败：' + ((e && e.message) || '网络不通'), 5000);
+    });
+  }
+
+  /* ============================================================
+   * 14. 导出核心函数（供 Node 单测 / 控制台调试）
    * ============================================================ */
 
   var CORE = {
@@ -2267,6 +2400,8 @@
     variantLabel: variantLabel,
     parseAttributes: parseAttributes,
     parsePlaylist: parsePlaylist,
+    cmpVersion: cmpVersion,
+    parseVersionHead: parseVersionHead,
     pickVariant: pickVariant,
     prefLabel: prefLabel,
     buildFileName: buildFileName,
