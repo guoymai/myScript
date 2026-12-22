@@ -2,7 +2,7 @@
 // @name         视频嗅探 · 网页视频下载器（可选分辨率）
 // @name:en      Video Catcher · Page Video Downloader
 // @namespace    dumate.video-catcher
-// @version      1.2.0
+// @version      1.3.0
 // @description  嗅探当前页面上的视频：读取 <video>、拦截已加载的 mp4/m3u8 请求，解析 HLS 主播放列表的分辨率档位，按你选定的分辨率下载成单个文件；对 x.com（X）做了专门适配：优先抓取「音视频合一」的 mp4 直链，音轨分离源在下载视频后自动附带音频轨，不再下载出无声视频；每 24 小时自动检查新版本，发现新版会在面板提示并可一键安装。
 // @author       DuMate
 // @license      MIT
@@ -27,7 +27,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.2.0';
+  var VERSION = '1.3.0';
 
   /* ============================================================
    * 0. 常量与默认配置
@@ -1599,11 +1599,13 @@
     + 'color:#1f2328}'
     + '[data-vc-root] *{box-sizing:border-box}'
     + '.vc-fab{display:flex;align-items:center;gap:6px;border:0;border-radius:999px;padding:9px 16px;'
-    + 'background:#111418;color:#fff;box-shadow:0 6px 20px rgba(0,0,0,.28);cursor:pointer;font-size:13px;font-weight:600}'
+    + 'background:#111418;color:#fff;box-shadow:0 6px 20px rgba(0,0,0,.28);cursor:grab;font-size:13px;font-weight:600;'
+    + 'touch-action:none;user-select:none;-webkit-user-select:none}'
+    + '.vc-fab:active{cursor:grabbing}'
     + '.vc-fab:hover{background:#000}'
     + '.vc-fab[data-count="0"]{background:#5b636e}'
     + '.vc-fab .vc-dot{width:7px;height:7px;border-radius:50%;background:#31c48d}'
-    + '.vc-panel{position:absolute;right:0;bottom:52px;width:390px;max-height:70vh;display:none;flex-direction:column;'
+    + '.vc-panel{position:absolute;right:0;bottom:52px;width:390px;max-width:calc(100vw - 30px);max-height:70vh;display:none;flex-direction:column;'
     + 'background:#fff;border-radius:14px;box-shadow:0 18px 48px rgba(0,0,0,.24);overflow:hidden}'
     + '.vc-panel.on{display:flex}'
     + '.vc-head{display:flex;align-items:center;justify-content:space-between;padding:12px 14px;border-bottom:1px solid #eceef2}'
@@ -1694,6 +1696,110 @@
     toastTimer = setTimeout(function () { t.classList.remove('on'); }, ms || 2600);
   }
 
+  /* ============================================================
+   * 9.8 悬浮球：文案带版本号 + 按住拖拽换位置（位置记忆）
+   * ============================================================ */
+
+  var FAB_POS_KEY = 'vc.fabPos.v1';
+
+  /* 悬浮球文案：视频 N · v版本号 */
+  function fabCountLabel(n) {
+    return '视频 ' + n + ' · v' + VERSION;
+  }
+
+  /* 把悬浮球位置夹紧在视窗内：0 ≤ right ≤ vw-w，0 ≤ bottom ≤ vh-h */
+  function clampFabPos(right, bottom, vw, vh, w, h) {
+    var maxR = Math.max(0, Math.round((vw || 0) - (w || 0)));
+    var maxB = Math.max(0, Math.round((vh || 0) - (h || 0)));
+    function c(v, max) {
+      var n = Number(v);
+      if (!isFinite(n)) n = 0;
+      n = Math.round(n);
+      if (n < 0) n = 0;
+      if (n > max) n = max;
+      return n;
+    }
+    return { right: c(right, maxR), bottom: c(bottom, maxB) };
+  }
+
+  /* 拖拽实现：pointerdown 记起点，pointermove 超过 5px 判定为拖拽，
+   * 松手时把位置写回存储；拖拽后的那次 click 由 justMoved 拦截，
+   * 平时单击仍是打开/关闭面板。面板是 root 的绝对定位子元素，会跟着球一起走。 */
+  var FabDrag = {
+    dragging: false,
+    moved: false,
+    startX: 0,
+    startY: 0,
+    startRight: 0,
+    startBottom: 0,
+    load: function () {
+      var pos = Store.get(FAB_POS_KEY, null);
+      if (!pos || typeof pos !== 'object') return null;
+      if (typeof pos.right !== 'number' || typeof pos.bottom !== 'number') return null;
+      if (!isFinite(pos.right) || !isFinite(pos.bottom)) return null;
+      return pos;
+    },
+    apply: function (pos) {
+      if (!State.ui || !State.ui.root) return;
+      var rect = State.ui.root.getBoundingClientRect();
+      var vw = document.documentElement.clientWidth || window.innerWidth || 1200;
+      var vh = document.documentElement.clientHeight || window.innerHeight || 800;
+      var p = clampFabPos(pos.right, pos.bottom, vw, vh, rect.width || 110, rect.height || 44);
+      State.ui.root.style.right = p.right + 'px';
+      State.ui.root.style.bottom = p.bottom + 'px';
+      if (State.ui.panel && State.ui.panel.classList.contains('on')) placePanel();
+    },
+    justMoved: function () { return this.moved; },
+    init: function () {
+      var self = this;
+      if (!State.ui || !State.ui.fab || !State.ui.root) return;
+      var saved = this.load();
+      if (saved) this.apply(saved);
+      var fab = State.ui.fab;
+      var root = State.ui.root;
+      fab.addEventListener('pointerdown', function (e) {
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        self.dragging = true;
+        self.moved = false;
+        self.startX = e.clientX;
+        self.startY = e.clientY;
+        var rect = root.getBoundingClientRect();
+        self.startRight = (document.documentElement.clientWidth || window.innerWidth || 1200) - rect.right;
+        self.startBottom = (document.documentElement.clientHeight || window.innerHeight || 800) - rect.bottom;
+        try { if (fab.setPointerCapture) fab.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+      });
+      fab.addEventListener('pointermove', function (e) {
+        if (!self.dragging) return;
+        var dx = e.clientX - self.startX;
+        var dy = e.clientY - self.startY;
+        if (!self.moved && Math.abs(dx) < 5 && Math.abs(dy) < 5) return;
+        self.moved = true;
+        fab.style.cursor = 'grabbing';
+        self.apply({ right: self.startRight - dx, bottom: self.startBottom - dy });
+      });
+      var finish = function () {
+        if (!self.dragging) return;
+        self.dragging = false;
+        fab.style.cursor = '';
+        if (!self.moved) return;
+        var rect = root.getBoundingClientRect();
+        Store.set(FAB_POS_KEY, {
+          right: Math.round((document.documentElement.clientWidth || window.innerWidth || 1200) - rect.right),
+          bottom: Math.round((document.documentElement.clientHeight || window.innerHeight || 800) - rect.bottom)
+        });
+        toast('悬浮球位置已记住，下次打开还在这里');
+      };
+      fab.addEventListener('pointerup', finish);
+      fab.addEventListener('pointercancel', finish);
+      /* 窗口尺寸变化时按存档重新夹紧，避免球被留在视窗外 */
+      window.addEventListener('resize', function () {
+        var pos = self.load();
+        if (pos) self.apply(pos);
+        if (State.ui && State.ui.panel) placePanel();
+      });
+    }
+  };
+
   function buildUI() {
     var root = el('div');
     root.setAttribute('data-vc-root', '');
@@ -1703,10 +1809,10 @@
 
     var fab = el('button', 'vc-fab');
     var dot = el('span', 'vc-dot');
-    var fabText = el('span', '', '视频 0');
+    var fabText = el('span', '', fabCountLabel(0));
     fab.appendChild(dot);
     fab.appendChild(fabText);
-    fab.title = '视频嗅探：点击查看页面上的视频（快捷键 Alt+V）';
+    fab.title = '视频嗅探 v' + VERSION + '：点击查看页面上的视频（快捷键 Alt+V）；按住可拖动换位置';
     root.appendChild(fab);
 
     var panel = el('div', 'vc-panel');
@@ -1851,7 +1957,7 @@
     updateBlockBtn();
     updateSettingsUI();
 
-    fab.addEventListener('click', function () { togglePanel(); });
+    fab.addEventListener('click', function () { if (FabDrag.justMoved()) return; togglePanel(); });
     close.addEventListener('click', function () { togglePanel(false); });
     rescan.addEventListener('click', function () { rescanAll(); });
     btnAll.addEventListener('click', function () {
@@ -1873,12 +1979,35 @@
     });
   }
 
+  /* 面板放置：默认向左展开（右缘对齐球右缘）；球被拖到屏幕左侧时自动右移、
+   * 并始终夹紧在视窗内，保证拖到左下角面板也不会伸出屏幕 */
+  function placePanel() {
+    if (!State.ui || !State.ui.panel || !State.ui.root) return;
+    var panel = State.ui.panel;
+    if (!panel.classList.contains('on')) {
+      panel.style.left = 'auto';
+      panel.style.right = '';
+      return;
+    }
+    var vw = document.documentElement.clientWidth || window.innerWidth || 1200;
+    panel.style.left = 'auto';
+    panel.style.right = '0px';
+    var panelW = panel.getBoundingClientRect().width || 390;
+    var rootRect = State.ui.root.getBoundingClientRect();
+    var leftEdge = rootRect.right - panelW;
+    var minLeft = 6;
+    var maxLeft = Math.max(minLeft, vw - panelW - 6);
+    var want = Math.min(Math.max(leftEdge, minLeft), maxLeft);
+    panel.style.right = Math.round(rootRect.right - panelW - want) + 'px';
+  }
+
   function togglePanel(force) {
     var open = (force === undefined) ? !State.panelOpen : !!force;
     State.panelOpen = open;
     if (!State.ui) return;
     State.ui.panel.classList.toggle('on', open);
     if (open) {
+      placePanel();
       scanDom();
       renderList();
       startPolling();
@@ -1925,7 +2054,7 @@
   function updateCount() {
     if (!State.ui) return;
     var n = groupCount();
-    State.ui.fabText.textContent = '视频 ' + n;
+    State.ui.fabText.textContent = fabCountLabel(n);
     State.ui.fab.setAttribute('data-count', String(n));
   }
 
@@ -2192,6 +2321,7 @@
       if (document.querySelector('[data-vc-root]')) return;
       if (!document.body) return;
       buildUI();
+      FabDrag.init();
       scanDom();
       renderUpdBadge();
       if (State.settings.pinVideos !== false) Pins.start();
@@ -2397,6 +2527,9 @@
     thumbKeyOf: thumbKeyOf,
     resLabel: resLabel,
     shortSide: shortSide,
+    fabCountLabel: fabCountLabel,
+    clampFabPos: clampFabPos,
+    FabDrag: FabDrag,
     variantLabel: variantLabel,
     parseAttributes: parseAttributes,
     parsePlaylist: parsePlaylist,
