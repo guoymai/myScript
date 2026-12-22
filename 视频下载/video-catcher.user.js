@@ -2,8 +2,8 @@
 // @name         视频嗅探 · 网页视频下载器（可选分辨率）
 // @name:en      Video Catcher · Page Video Downloader
 // @namespace    dumate.video-catcher
-// @version      1.7.0
-// @description  嗅探当前页面上的视频：读取 <video>、拦截已加载的 mp4/m3u8 请求，解析 HLS 主播放列表的分辨率档位，按你选定的分辨率下载成单个文件；对 x.com（X）做了专门适配：优先抓取「音视频合一」的 mp4 直链，音轨分离源在下载视频后自动附带音频轨，不再下载出无声视频；下载按钮可与播放器控制栏联动出现（贴在控制栏上方）；每 24 小时自动检查新版本，发现新版会在面板提示并可一键安装。
+// @version      1.8.0
+// @description  嗅探当前页面上的视频：读取 <video>、拦截已加载的 mp4/m3u8 请求，解析 HLS 主播放列表的分辨率档位，按你选定的分辨率下载成单个文件；对 x.com（X）做了专门适配：优先抓取「音视频合一」的 mp4 直链，音轨分离源在下载视频后自动附带音频轨，不再下载出无声视频；下载图标直接嵌入播放器控制栏按钮排（与全屏/分享并排，X 改版自动回退为悬浮按钮）；每 24 小时自动检查新版本，发现新版会在面板提示并可一键安装。
 // @author       DuMate
 // @license      MIT
 // @match        *://*/*
@@ -27,7 +27,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.7.0';
+  var VERSION = '1.8.0';
 
   /* ============================================================
    * 0. 常量与默认配置
@@ -54,7 +54,8 @@
     maxPages: 5,        // 自动翻页最多几页
     pinVideos: true,    // 在每个视频旁边显示下载按钮
     panelDrag: true,    // 按住面板标题栏可拖动位置
-    pinFollowBar: true  // 视频旁按钮跟随播放器控制栏出现/收起
+    pinFollowBar: true, // 悬浮按钮跟随播放器控制栏出现/收起（嵌入图标关闭时的回退模式）
+    pinInBar: true      // 把下载图标直接嵌入播放器控制栏按钮排
   };
 
   var PREFS = ['max', '1080', '720', '480', '360', 'min'];
@@ -172,6 +173,7 @@
     out.pinVideos = out.pinVideos !== false;
     out.panelDrag = out.panelDrag !== false;
     out.pinFollowBar = out.pinFollowBar !== false;
+    out.pinInBar = out.pinInBar !== false;
     return out;
   }
 
@@ -1469,6 +1471,123 @@
     return { active: active, rect: r };
   }
 
+  /* ============================================================
+   * 10.8 控制栏图标：把下载图标嵌进播放器控制栏按钮排（与全屏/分享并排）
+   * 运行时克隆邻居按钮的 class 获得站点原生样式（视觉完全融入）；
+   * 图标位于控制栏 DOM 内，显隐淡入淡出全部跟随站点自身行为。
+   * 站点改版找不到锚点时自动回退为悬浮按钮，不硬编码任何类名。
+   * ============================================================ */
+  var BAR_ICON_SVG = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.75a.75.75 0 0 1 .75.75v9.19l3.72-3.72a.75.75 0 1 1 1.06 1.06l-5 5a.75.75 0 0 1-1.06 0l-5-5a.75.75 0 1 1 1.06-1.06l3.72 3.72V3.5a.75.75 0 0 1 .75-.75zm-8.5 13a.75.75 0 0 1 .75.75v2.25c0 .14.11.25.25.25h15a.25.25 0 0 0 .25-.25V16.5a.75.75 0 0 1 1.5 0v2.25c0 .97-.78 1.75-1.75 1.75h-15c-.97 0-1.75-.78-1.75-1.75V16.5a.75.75 0 0 1 .75-.75z"/></svg>';
+
+  /* 找控制栏按钮排里适合做邻居的按钮：优先语义匹配（全屏/设置等），
+   * 其次任何带 aria-label 的按钮；只要求有布局尺寸（控制栏收起时
+   * 按钮仍在 DOM 里，只是透明——图标插进去正好跟着一起淡入淡出） */
+  function findBarAnchor(video) {
+    var scope = null;
+    try { scope = video.closest('[data-testid="videoPlayer"], [data-testid="videoComponent"], [data-testid="videoPlayerContainer"]'); } catch (e) { scope = null; }
+    if (!scope) {
+      var p = video.parentElement, depth = 0;
+      while (p && depth < 6) {
+        try { if (p.querySelector('button[aria-label]')) { scope = p; break; } } catch (e) { }
+        p = p.parentElement; depth++;
+      }
+    }
+    if (!scope) return null;
+    var btns;
+    try { btns = scope.querySelectorAll('button[aria-label]'); } catch (e) { return null; }
+    for (var round = 0; round < 2; round++) {
+      for (var i = 0; i < btns.length; i++) {
+        var b = btns[i];
+        if (b.hasAttribute('data-vc-cbar')) continue;
+        var label = '';
+        try { label = (b.getAttribute('aria-label') || '').toLowerCase(); } catch (e) { }
+        if (!label) continue;
+        if (round === 0) {
+          var hit = false;
+          for (var j = 0; j < CTRL_HINTS.length; j++) { if (label.indexOf(CTRL_HINTS[j]) >= 0) { hit = true; break; } }
+          if (!hit) continue;
+        }
+        try {
+          var r = b.getBoundingClientRect();
+          if (r.width > 8 && r.height > 8) return b;
+        } catch (e) { }
+      }
+    }
+    return null;
+  }
+
+  var BarIcon = {
+    items: [],   /* { video, icon } */
+
+    has: function (video) {
+      for (var i = 0; i < this.items.length; i++) if (this.items[i].video === video) return true;
+      return false;
+    },
+
+    ensure: function (video, group, openPop) {
+      if (!State.settings || State.settings.pinInBar === false) return false;
+      var exist = null;
+      for (var i = 0; i < this.items.length; i++) if (this.items[i].video === video) exist = this.items[i];
+      if (exist) {
+        if (!document.contains(exist.icon)) { this.remove(video); exist = null; }
+        else return true;
+      }
+      var anchor = findBarAnchor(video);
+      if (!anchor) return false;
+      var row = anchor.parentElement;
+      if (!row) return false;
+
+      var icon = document.createElement('button');
+      icon.type = 'button';
+      icon.className = anchor.className || '';
+      icon.setAttribute('data-vc-cbar', '');
+      icon.setAttribute('aria-label', '下载视频');
+      /* 克隆邻居内部结构里 svg 的 class（尺寸/描边规则作用其上），内容换成下载图标 */
+      var svgClass = '';
+      try {
+        var as = anchor.querySelector('svg');
+        if (as) svgClass = as.getAttribute('class') || '';
+      } catch (e) { }
+      icon.innerHTML = BAR_ICON_SVG;
+      try {
+        var isvg = icon.querySelector('svg');
+        if (isvg && svgClass) isvg.setAttribute('class', svgClass);
+      } catch (e) { }
+
+      var self = this;
+      icon.addEventListener('click', function (ev) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        openPop(video, group, icon, true);
+      });
+
+      try { row.insertBefore(icon, anchor); } catch (e) { return false; }
+      this.items.push({ video: video, icon: icon });
+      return true;
+    },
+
+    remove: function (video) {
+      for (var i = this.items.length - 1; i >= 0; i--) {
+        if (this.items[i].video === video) {
+          try { this.items[i].icon.remove(); } catch (e) { }
+          this.items.splice(i, 1);
+        }
+      }
+    },
+
+    clearAll: function () {
+      for (var i = 0; i < this.items.length; i++) { try { this.items[i].icon.remove(); } catch (e) { } }
+      this.items = [];
+    },
+
+    sync: function (video, group, openPop) {
+      var on = !!(State.settings && State.settings.pinInBar !== false && State.settings.pinVideos !== false);
+      if (!on) { if (this.has(video)) this.remove(video); return; }
+      if (!group || !group.variants.length) { this.remove(video); return; }
+      this.ensure(video, group, openPop);
+    }
+  };
+
   var Pins = {
     root: null,
     items: [],
@@ -1533,6 +1652,7 @@
       if (!item) return;
       if (item.btn && item.btn.parentNode) item.btn.parentNode.removeChild(item.btn);
       if (this.hoverVideo === item.video) this.hideAll();
+      BarIcon.remove(item.video);
       this.closePop();
     },
 
@@ -1546,6 +1666,10 @@
         try { r = it.video.getBoundingClientRect(); } catch (e) { r = null; }
         if (!r || r.width < 80 || r.height < 60 || r.bottom < 4 || r.top > vh - 4) {
           it.btn.style.display = 'none';
+          continue;
+        }
+        if (State.settings && State.settings.pinInBar !== false && BarIcon.has(it.video)) {
+          it.btn.style.display = 'none'; /* 图标已嵌入控制栏，悬浮按钮退位 */
           continue;
         }
         it.btn.style.display = 'inline-flex';
@@ -1587,11 +1711,13 @@
       if (typeof document === 'undefined' || !document.body) return;
       var vids = document.querySelectorAll('video');
       var alive = [];
+      var self2 = this;
       for (var i = 0; i < vids.length; i++) {
         var g = this.groupFor(vids[i]);
         if (!g) continue;
         alive.push(vids[i]);
         this.attach(vids[i], g);
+        BarIcon.sync(vids[i], g, function (v, grp, icon) { self2.openPop(v, grp, icon, true); });
       }
       for (var j = this.items.length - 1; j >= 0; j--) {
         var it = this.items[j];
@@ -1623,14 +1749,15 @@
     clearAll: function () {
       for (var i = 0; i < this.items.length; i++) this.detach(this.items[i]);
       this.items = [];
+      BarIcon.clearAll();
       this.closePop();
     },
 
-    openPop: function (video, group, btn) {
+    openPop: function (video, group, btn, embedded) {
       var self = this;
       this.closePop();
       this.popVideo = video; /* 菜单打开期间，对应按钮保持可见 */
-      this.showFor(video);    /* 即便鼠标已移开视频，按钮也保持点亮 */
+      if (!embedded) this.showFor(video); /* 嵌入控制栏图标时悬浮按钮已隐藏，无需点亮 */
       var pop = el('div', 'vc-pin-pop');
       pop.setAttribute('data-vc-pin-pop', '');
       var head = el('div', 'vc-pin-head');
@@ -2117,6 +2244,22 @@
     followWrap.appendChild(el('span', '', '跟随控制栏'));
     settings.appendChild(followWrap);
 
+    /* 嵌入控制栏图标：下载图标直接放进播放器控制栏按钮排 */
+    var inBarWrap = el('label', 'vc-toggle');
+    var inBarToggle = el('input');
+    inBarToggle.type = 'checkbox';
+    inBarToggle.title = '把下载图标直接嵌入播放器控制栏（与全屏/分享并排）；找不到控制栏时自动回退为悬浮按钮';
+    inBarToggle.addEventListener('change', function () {
+      State.settings.pinInBar = inBarToggle.checked;
+      Store.set(STORE_KEY.settings, State.settings);
+      if (!inBarToggle.checked) BarIcon.clearAll();
+      Pins.layout();
+      toast(inBarToggle.checked ? '已嵌入控制栏：图标与全屏并排' : '已改用悬浮按钮');
+    });
+    inBarWrap.appendChild(inBarToggle);
+    inBarWrap.appendChild(el('span', '', '嵌入控制栏图标'));
+    settings.appendChild(inBarWrap);
+
     var pagesSel = el('select', 'vc-pages');
     [3, 5, 10, 20].forEach(function (n) {
       var opt = el('option', '', '最多 ' + n + ' 页');
@@ -2160,7 +2303,7 @@
       head: head, detachBtn: detachBtn, updBadge: updBadge,
       prefSel: prefSel, blockBtn: blockBtn, toast: toastEl,
       btnAll: btnAll, modeBtns: modeBtns, parallelSel: parallelSel,
-      autoToggle: autoToggle, pagesSel: pagesSel, pinToggle: pinToggle, dragToggle: dragToggle, followToggle: followToggle,
+      autoToggle: autoToggle, pagesSel: pagesSel, pinToggle: pinToggle, inBarToggle: inBarToggle, dragToggle: dragToggle, followToggle: followToggle,
       queueText: queueText, pagerNote: pagerNote,
       rows: Object.create(null)
     };
@@ -2684,6 +2827,7 @@
     if (State.ui.pinToggle) State.ui.pinToggle.checked = State.settings.pinVideos !== false;
     if (State.ui.dragToggle) State.ui.dragToggle.checked = State.settings.panelDrag !== false;
     if (State.ui.followToggle) State.ui.followToggle.checked = State.settings.pinFollowBar !== false;
+    if (State.ui.inBarToggle) State.ui.inBarToggle.checked = State.settings.pinInBar !== false;
     if (State.ui.pagesSel) {
       State.ui.pagesSel.value = String(State.settings.maxPages);
       State.ui.pagesSel.disabled = !State.settings.autoPage;
@@ -2925,6 +3069,8 @@
     Pager: Pager,
     PanelDrag: PanelDrag,
     Detach: Detach,
+    BarIcon: BarIcon,
+    findBarAnchor: findBarAnchor,
     PREFS: PREFS,
     isMediaUrl: isMediaUrl,
     classifyUrl: classifyUrl,
