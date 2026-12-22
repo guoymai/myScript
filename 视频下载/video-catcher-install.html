@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>视频嗅探 · 网页视频下载器 v2.2.1</title>
+<title>视频嗅探 · 网页视频下载器 v2.2.2</title>
 <style>
   :root{
     --bg:#070910; --card:#12161f; --card2:#0e121a; --line:rgba(255,255,255,.08);
@@ -153,7 +153,7 @@
           <rect x="2.5" y="5" width="19" height="14" rx="3"/><path d="M10 9.5l5 2.5-5 2.5z"/>
         </svg>
       </div>
-      <h1>视频嗅探 · 网页视频下载器 <span class="ver">v2.2.1</span></h1>
+      <h1>视频嗅探 · 网页视频下载器 <span class="ver">v2.2.2</span></h1>
     </div>
     <p class="tag">嗅探当前页面上的视频，按你选定的分辨率下载成一个文件。对 x.com 做了专门适配。</p>
     <div class="meta-row">
@@ -163,7 +163,7 @@
       <span class="chip">视频旁一键下载</span>
       <span class="chip">按序 / 并行队列</span>
       <span class="chip">自动翻页（可限页数）</span>
-      <span class="chip">单文件 132 KB · 零依赖</span>
+      <span class="chip">单文件 133 KB · 零依赖</span>
     </div>
     <div class="actions">
       <button id="btnInstall" class="btn primary" type="button">
@@ -369,6 +369,10 @@
       <p>X 视频优先用推文信息命名：<code class="inline">@作者_推文ID_画质.mp4</code>（如 <code class="inline">@nasa_1732456789012345_720p.mp4</code>）。作者取推文卡片的 handle（时间戳链接解析，弹窗场景回退地址栏），同一视频重复下载会追加序号区分。信息不全时回退 <code class="inline">站点_媒体ID_画质</code> 格式。</p>
     </details>
     <details>
+      <summary>点进别的页面后，列表会跟着变吗？</summary>
+      <p>会。X 是单页应用，点进主页、切换列表页都不刷新——脚本会监听路由变化，页面切换时自动清空已扫描的列表并重新抓取新页面的视频；正在进行的下载任务不受影响，自动翻页若开着会先停止。</p>
+    
+    <details>
       <summary>档位菜单里的列表和面板下拉一样全吗？</summary>
       <p>v2.1 起档位菜单显示<b>全部档位</b>：默认画质排在第一个（带「默认」徽章），其余按画质排序。备用源（识别不出分辨率的源）默认<b>收起</b>，只显示「▸ 备用源（画质未知 · N）」一行，点击可展开/收起完整清单；点菜单顶部的标题栏即可关闭菜单。列表限高约 300px，滚动条只有 4px 宽、平时几乎隐形，悬停菜单时才稍稍显色。</p>
     </details>
@@ -414,7 +418,7 @@
   </section>
 
   <footer>
-    单文件脚本 <code>video-catcher.user.js</code> · v2.2.1 · MIT · 132 KB ·
+    单文件脚本 <code>video-catcher.user.js</code> · v2.2.2 · MIT · 133 KB ·
     本页与脚本放在同一目录时，「安装脚本」会交给脚本管理器完成安装；单独拷走本页也能复制或下载脚本。
   </footer>
 </div>
@@ -441,7 +445,7 @@
 // @name         视频嗅探 · 网页视频下载器（可选分辨率）
 // @name:en      Video Catcher · Page Video Downloader
 // @namespace    dumate.video-catcher
-// @version      2.2.1
+// @version      2.2.2
 // @description  嗅探当前页面上的视频：读取 <video>、拦截已加载的 mp4/m3u8 请求，解析 HLS 主播放列表的分辨率档位，按你选定的分辨率下载成单个文件；对 x.com（X）做了专门适配：优先抓取「音视频合一」的 mp4 直链，音轨分离源在下载视频后自动附带音频轨，不再下载出无声视频；下载图标直接嵌入播放器控制栏按钮排（与全屏/分享并排，X 改版自动回退为悬浮按钮）；每 24 小时自动检查新版本，发现新版会在面板提示并可一键安装。
 // @author       DuMate
 // @license      MIT
@@ -466,7 +470,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '2.2.1';
+  var VERSION = '2.2.2';
 
   /* ============================================================
    * 0. 常量与默认配置
@@ -3458,15 +3462,56 @@
     }
   }
 
-  function rescanAll() {
+  /* 清空扫描状态（重新扫描 / SPA 路由切换共用）：
+   * 只清嗅探与列表，进行中的下载任务不受影响 */
+  function clearScanState() {
     Net.seen = Object.create(null);
     Net.order.length = 0;
     State.groups = Object.create(null);
     State.order.length = 0;
     State.parsing = Object.create(null);
+    State.covers = Object.create(null);
+    State.focusKey = null;
+    State.focusRow = null;
+  }
+
+  function rescanAll() {
+    clearScanState();
     scanDom();
     renderList();
     toast('已重新扫描');
+  }
+
+  /* ============================================================
+   * 10.9 SPA 路由监听：X 点进主页 / 切换页面不刷新（客户端路由），
+   * pathname 变化即视为新页面——清空扫描状态重新开始；
+   * 进行中的下载任务保留，自动翻页循环停止
+   * ============================================================ */
+  var LAST_PATH = '';
+
+  function currentPath() {
+    try { return location.pathname + location.search; } catch (e) { return ''; }
+  }
+
+  function handleRouteChange(newPath) {
+    try {
+      var hadVideos = Object.keys(State.groups).length > 0;
+      clearScanState();
+      stopPager('页面已切换');
+      scanDom();
+      renderList();
+      if (hadVideos) toast('已切换页面，重新扫描当前页视频');
+    } catch (e) { /* ignore */ }
+  }
+
+  function initRouteWatch() {
+    LAST_PATH = currentPath();
+    setInterval(function () {
+      var cur = currentPath();
+      if (cur === LAST_PATH) return;
+      LAST_PATH = cur;
+      handleRouteChange(cur);
+    }, 500);
   }
 
   /* ============================================================
@@ -3490,6 +3535,7 @@
       buildUI();
       FabDrag.init();
       PanelDrag.init();
+      initRouteWatch();
       scanDom();
       renderUpdBadge();
       if (State.settings.pinVideos !== false) Pins.start();
@@ -3696,6 +3742,10 @@
     BarIcon: BarIcon,
     findControlRow: findControlRow,
     tweetInfoOf: tweetInfoOf,
+    handleRouteChange: handleRouteChange,
+    initRouteWatch: initRouteWatch,
+    State: State,
+    Net: Net,
     focusRow: focusRow,
     PREFS: PREFS,
     isMediaUrl: isMediaUrl,

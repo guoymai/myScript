@@ -2,7 +2,7 @@
 // @name         视频嗅探 · 网页视频下载器（可选分辨率）
 // @name:en      Video Catcher · Page Video Downloader
 // @namespace    dumate.video-catcher
-// @version      2.2.1
+// @version      2.2.2
 // @description  嗅探当前页面上的视频：读取 <video>、拦截已加载的 mp4/m3u8 请求，解析 HLS 主播放列表的分辨率档位，按你选定的分辨率下载成单个文件；对 x.com（X）做了专门适配：优先抓取「音视频合一」的 mp4 直链，音轨分离源在下载视频后自动附带音频轨，不再下载出无声视频；下载图标直接嵌入播放器控制栏按钮排（与全屏/分享并排，X 改版自动回退为悬浮按钮）；每 24 小时自动检查新版本，发现新版会在面板提示并可一键安装。
 // @author       DuMate
 // @license      MIT
@@ -27,7 +27,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '2.2.1';
+  var VERSION = '2.2.2';
 
   /* ============================================================
    * 0. 常量与默认配置
@@ -3019,15 +3019,56 @@
     }
   }
 
-  function rescanAll() {
+  /* 清空扫描状态（重新扫描 / SPA 路由切换共用）：
+   * 只清嗅探与列表，进行中的下载任务不受影响 */
+  function clearScanState() {
     Net.seen = Object.create(null);
     Net.order.length = 0;
     State.groups = Object.create(null);
     State.order.length = 0;
     State.parsing = Object.create(null);
+    State.covers = Object.create(null);
+    State.focusKey = null;
+    State.focusRow = null;
+  }
+
+  function rescanAll() {
+    clearScanState();
     scanDom();
     renderList();
     toast('已重新扫描');
+  }
+
+  /* ============================================================
+   * 10.9 SPA 路由监听：X 点进主页 / 切换页面不刷新（客户端路由），
+   * pathname 变化即视为新页面——清空扫描状态重新开始；
+   * 进行中的下载任务保留，自动翻页循环停止
+   * ============================================================ */
+  var LAST_PATH = '';
+
+  function currentPath() {
+    try { return location.pathname + location.search; } catch (e) { return ''; }
+  }
+
+  function handleRouteChange(newPath) {
+    try {
+      var hadVideos = Object.keys(State.groups).length > 0;
+      clearScanState();
+      stopPager('页面已切换');
+      scanDom();
+      renderList();
+      if (hadVideos) toast('已切换页面，重新扫描当前页视频');
+    } catch (e) { /* ignore */ }
+  }
+
+  function initRouteWatch() {
+    LAST_PATH = currentPath();
+    setInterval(function () {
+      var cur = currentPath();
+      if (cur === LAST_PATH) return;
+      LAST_PATH = cur;
+      handleRouteChange(cur);
+    }, 500);
   }
 
   /* ============================================================
@@ -3051,6 +3092,7 @@
       buildUI();
       FabDrag.init();
       PanelDrag.init();
+      initRouteWatch();
       scanDom();
       renderUpdBadge();
       if (State.settings.pinVideos !== false) Pins.start();
@@ -3257,6 +3299,10 @@
     BarIcon: BarIcon,
     findControlRow: findControlRow,
     tweetInfoOf: tweetInfoOf,
+    handleRouteChange: handleRouteChange,
+    initRouteWatch: initRouteWatch,
+    State: State,
+    Net: Net,
     focusRow: focusRow,
     PREFS: PREFS,
     isMediaUrl: isMediaUrl,
