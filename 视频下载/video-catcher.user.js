@@ -1257,7 +1257,7 @@
       var btn = el('button', 'vc-pin');
       btn.type = 'button';
       btn.setAttribute('data-vc-pin', '');
-      btn.textContent = '↓ 下载';
+      btn.innerHTML = '<svg class="vc-pin-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v11"/><path d="m7.5 10 4.5 4.5 4.5-4.5"/><path d="M5 20h14"/></svg><span class="vc-pin-label">下载</span>';
       btn.title = '下载这条视频' + (group.author ? '（@' + group.author + '）' : '') + ' · ' + group.variants.length + ' 个档位';
       btn.addEventListener('click', function (ev) {
         ev.preventDefault();
@@ -1353,8 +1353,11 @@
       var pref = pickVariant(list, State.settings.pref);
       for (var i = 0; i < Math.min(list.length, 5); i++) {
         (function (v) {
-          var item = el('button', 'vc-pin-item', variantLabel(v) + (pref && v.url === pref.url ? ' · 默认' : ''));
+          var isDef = pref && v.url === pref.url;
+          var item = el('button', 'vc-pin-item');
           item.type = 'button';
+          item.appendChild(el('span', 'vc-pin-txt', variantLabel(v)));
+          if (isDef) item.appendChild(el('span', 'vc-pin-def', '默认'));
           item.addEventListener('click', function (ev) {
             ev.stopPropagation();
             if (Queue.add(group, v)) toast('已加入队列：' + variantLabel(v));
@@ -1427,17 +1430,29 @@
     + '.vc-parallel,.vc-pages{border:1px solid #dfe3ea;border-radius:8px;padding:3px 4px;font-size:11.5px;background:#fff;color:#2c333d}'
     + '.vc-queue{display:flex;justify-content:space-between;gap:8px;padding:5px 12px;background:#fff;border-bottom:1px solid #eceef2;font-size:11px;color:#8a929e}'
     + '.vc-pager-note{color:#3b5bdb}'
-    + '.vc-pin{position:absolute;display:none;align-items:center;border:0;border-radius:999px;padding:5px 11px;'
-    + 'background:rgba(17,20,24,.92);color:#fff;font-size:11.5px;font-weight:600;cursor:pointer;box-sizing:border-box;'
-    + 'backdrop-filter:blur(6px);box-shadow:0 4px 14px rgba(0,0,0,.35)}'
-    + '.vc-pin:hover{background:#000}'
-    + '.vc-pin-pop{position:absolute;width:220px;background:#fff;color:#1f2328;border-radius:10px;box-sizing:border-box;'
-    + 'box-shadow:0 12px 34px rgba(0,0,0,.3);overflow:hidden;font-size:12px}'
-    + '.vc-pin-head{padding:7px 10px;background:#f7f8fa;color:#5b636e;font-size:11px;border-bottom:1px solid #eceef2}'
-    + '.vc-pin-item{display:block;width:100%;text-align:left;border:0;background:#fff;padding:7px 10px;font-size:11.5px;'
-    + 'color:#1f2328;cursor:pointer;box-sizing:border-box}'
-    + '.vc-pin-item:hover{background:#f2f5fa}'
-    + '.vc-pin-open{color:#3b5bdb;font-weight:600;border-top:1px solid #eceef2}'
+    + '.vc-pin{position:absolute;display:none;align-items:center;gap:6px;border:1px solid rgba(255,255,255,.2);'
+    + 'border-radius:999px;padding:7px 12px 7px 10px;white-space:nowrap;'
+    + 'background:linear-gradient(135deg,#5b8def,#8b6ef2);color:#fff;font-size:12px;font-weight:600;'
+    + 'cursor:pointer;box-sizing:border-box;line-height:1;'
+    + 'backdrop-filter:blur(8px);box-shadow:0 6px 18px rgba(91,141,239,.4);'
+    + 'transition:transform .16s cubic-bezier(.2,.8,.3,1),box-shadow .16s,filter .16s}'
+    + '.vc-pin:hover{transform:translateY(-2px);box-shadow:0 10px 26px rgba(91,141,239,.55);filter:brightness(1.08)}'
+    + '.vc-pin:active{transform:translateY(0)}'
+    + '.vc-pin-ico{width:14px;height:14px;flex:0 0 auto;stroke:#fff}'
+    + '.vc-pin-label{display:inline-block;white-space:nowrap}'
+    + '.vc-pin-pop{position:absolute;width:224px;background:#fff;color:#1f2328;border:1px solid rgba(255,255,255,.12);'
+    + 'border-radius:14px;box-sizing:border-box;box-shadow:0 16px 40px rgba(0,0,0,.34);'
+    + 'overflow:hidden;font-size:12px;animation:vc-pin-in .16s cubic-bezier(.2,.8,.3,1)}'
+    + '@keyframes vc-pin-in{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}'
+    + '.vc-pin-head{padding:9px 12px;background:linear-gradient(135deg,#f2f5ff,#f6f2ff);color:#4a5a78;'
+    + 'font-size:11px;font-weight:600;border-bottom:1px solid #eceef2}'
+    + '.vc-pin-item{display:flex;align-items:center;gap:8px;width:100%;text-align:left;border:0;background:#fff;'
+    + 'padding:9px 12px;font-size:11.5px;color:#1f2328;cursor:pointer;box-sizing:border-box;transition:background .14s,color .14s}'
+    + '.vc-pin-txt{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}'
+    + '.vc-pin-def{flex:0 0 auto;font-size:10px;font-weight:700;color:#fff;background:linear-gradient(135deg,#5b8def,#8b6ef2);'
+    + 'padding:2px 7px;border-radius:999px;line-height:1.4}'
+    + '.vc-pin-item:hover{background:#eef3ff;color:#3b5bdb}'
+    + '.vc-pin-open{color:#5b8def;font-weight:600;border-top:1px solid #eceef2;justify-content:center}'
     + '.vc-list{overflow:auto;padding:8px 10px 12px}'
     + '.vc-row{display:flex;gap:9px;padding:8px;border-radius:10px}'
     + '.vc-row:hover{background:#f6f8fb}'
