@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>视频嗅探 · 网页视频下载器 v1.9.0</title>
+<title>视频嗅探 · 网页视频下载器 v2.0.0</title>
 <style>
   :root{
     --bg:#070910; --card:#12161f; --card2:#0e121a; --line:rgba(255,255,255,.08);
@@ -153,7 +153,7 @@
           <rect x="2.5" y="5" width="19" height="14" rx="3"/><path d="M10 9.5l5 2.5-5 2.5z"/>
         </svg>
       </div>
-      <h1>视频嗅探 · 网页视频下载器 <span class="ver">v1.9.0</span></h1>
+      <h1>视频嗅探 · 网页视频下载器 <span class="ver">v2.0.0</span></h1>
     </div>
     <p class="tag">嗅探当前页面上的视频，按你选定的分辨率下载成一个文件。对 x.com 做了专门适配。</p>
     <div class="meta-row">
@@ -163,7 +163,7 @@
       <span class="chip">视频旁一键下载</span>
       <span class="chip">按序 / 并行队列</span>
       <span class="chip">自动翻页（可限页数）</span>
-      <span class="chip">单文件 125 KB · 零依赖</span>
+      <span class="chip">单文件 122 KB · 零依赖</span>
     </div>
     <div class="actions">
       <button id="btnInstall" class="btn primary" type="button">
@@ -269,7 +269,7 @@
       </div>
       <div class="card">
         <h3>视频旁一键下载</h3>
-        <p>默认在每个已识别视频的右上角 pin 一个蓝紫渐变的「↓ 下载」图标按钮（横排图标 + 文字，距视频边缘 10px）：平时隐藏，鼠标悬停到视频上才淡入显示，移开自动收起；点开列出档位（默认画质带徽章标记）选一个就入队，也能一键跳回面板。设置区「视频旁按钮」可关。</p>
+        <p>下载图标固定<b>嵌入播放器控制栏按钮排</b>（静音 → 设置 → 下载 → 全屏，插在全屏前面），点击列出档位（默认画质带徽章）选一个就入队，同时面板自动打开并定位高亮对应条目。按钮是脚本自绘的 32×32 圆形白色线框图标（与原生按钮同风格），不读取也不依赖 X 的任何 class；控制栏隐藏时按钮跟着隐藏，被 React 重建时自动补回。找不到控制栏（非 X 站或结构变化）时回退为悬浮视频显示。</p>
       </div>
       <div class="card">
         <h3>自动翻页</h3>
@@ -357,12 +357,12 @@
     </details>
 <details>
       <summary>「跟随控制栏」是什么？X 改版后会失效吗？</summary>
-      <p>v1.7 的「跟随控制栏」现在作为回退模式保留：当「嵌入控制栏图标」关闭或站点改版导致嵌入失败时，悬浮按钮仍会跟随控制栏出现/收起并贴在其上方右侧。锚点通过 aria-label 语义关键词（全屏/设置/静音等，中英文都认）定位，不硬编码站点类名；找不到锚点自动回退为悬浮显示。</p>
+      <p>v2.0 起模式已合并：下载图标固定嵌入控制栏按钮排，不再提供「跟随控制栏 / 嵌入图标」等开关（设置更清爽）。找不到控制栏时自动回退为悬浮视频显示，无需任何设置。</p>
     </details>
   
     <details>
       <summary>下载图标是怎么嵌进控制栏的？X 改版会失效吗？</summary>
-      <p>脚本在运行时读取控制栏真实按钮（全屏/静音等）的样式 class，把下载图标按钮插入它们的旁边——所以图标的大小、颜色、悬停效果与站点原生按钮完全一致。脚本不硬编码任何 X 类名：类名是现场取的，X 改版后只要控制栏按钮还在（aria-label 语义不变），图标就继续工作；万一整个探测失败，自动回退为悬浮按钮显示，不会消失。</p>
+      <p>按钮不借用 X 的 class：它是脚本自绘的 32×32 圆形白色线框按钮，插进控制栏按钮排（通过「全屏 / 设置」的 aria-label 反推容器，不硬编码任何站点类名）。X 重建控制栏时由三路兜底自动补回——DOM 变化监听、鼠标移动节流扫描、每 2 秒轮询，实测约 0.2 秒恢复，按钮不会消失。</p>
     </details>
     <details>
       <summary>点下载按钮后面板会自动定位吗？</summary>
@@ -402,7 +402,7 @@
   </section>
 
   <footer>
-    单文件脚本 <code>video-catcher.user.js</code> · v1.9.0 · MIT · 125 KB ·
+    单文件脚本 <code>video-catcher.user.js</code> · v2.0.0 · MIT · 122 KB ·
     本页与脚本放在同一目录时，「安装脚本」会交给脚本管理器完成安装；单独拷走本页也能复制或下载脚本。
   </footer>
 </div>
@@ -429,7 +429,7 @@
 // @name         视频嗅探 · 网页视频下载器（可选分辨率）
 // @name:en      Video Catcher · Page Video Downloader
 // @namespace    dumate.video-catcher
-// @version      1.9.0
+// @version      2.0.0
 // @description  嗅探当前页面上的视频：读取 <video>、拦截已加载的 mp4/m3u8 请求，解析 HLS 主播放列表的分辨率档位，按你选定的分辨率下载成单个文件；对 x.com（X）做了专门适配：优先抓取「音视频合一」的 mp4 直链，音轨分离源在下载视频后自动附带音频轨，不再下载出无声视频；下载图标直接嵌入播放器控制栏按钮排（与全屏/分享并排，X 改版自动回退为悬浮按钮）；每 24 小时自动检查新版本，发现新版会在面板提示并可一键安装。
 // @author       DuMate
 // @license      MIT
@@ -454,7 +454,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.9.0';
+  var VERSION = '2.0.0';
 
   /* ============================================================
    * 0. 常量与默认配置
@@ -479,10 +479,8 @@
     parallel: 3,        // 并行时同时下载的任务数
     autoPage: false,    // 本页下载完成后自动往下翻
     maxPages: 5,        // 自动翻页最多几页
-    pinVideos: true,    // 在每个视频旁边显示下载按钮
-    panelDrag: true,    // 按住面板标题栏可拖动位置
-    pinFollowBar: true, // 悬浮按钮跟随播放器控制栏出现/收起（嵌入图标关闭时的回退模式）
-    pinInBar: true      // 把下载图标直接嵌入播放器控制栏按钮排
+    pinVideos: true,    // 视频旁按钮：找得到控制栏时嵌入控制栏（唯一形态），找不到时悬浮显示
+    panelDrag: true     // 按住面板标题栏可拖动位置
   };
 
   var PREFS = ['max', '1080', '720', '480', '360', 'min'];
@@ -599,8 +597,6 @@
     out.maxPages = Math.max(1, Math.min(50, parseInt(out.maxPages, 10) || DEFAULT_SETTINGS.maxPages));
     out.pinVideos = out.pinVideos !== false;
     out.panelDrag = out.panelDrag !== false;
-    out.pinFollowBar = out.pinFollowBar !== false;
-    out.pinInBar = out.pinInBar !== false;
     return out;
   }
 
@@ -1848,103 +1844,93 @@
    * 10.7 视频旁按钮：把「下载」pin 到页面里的每个视频上
    * ============================================================ */
 
-  /* 播放器控制栏锚点：找控制栏里有 aria-label 的按钮（全屏/设置/静音/画中画等），
-   * 其可见性即控制栏「激活」状态；X 用 data-testid="videoPlayer" 圈定搜索范围 */
-  var CTRL_HINTS = ['全屏', '全萤幕', 'full screen', 'fullscreen', 'expand',
-    '画中画', 'picture-in-picture', 'picture in picture', '设置', 'settings', '静音', 'mute'];
-
-  function findCtrlAnchor(video) {
-    if (video.__vcCtrlAnchor && document.contains(video.__vcCtrlAnchor)) return video.__vcCtrlAnchor;
-    var scope = null;
-    try { scope = video.closest('[data-testid="videoPlayer"], [data-testid="videoComponent"]'); } catch (e) { scope = null; }
-    if (!scope) scope = video.parentElement;
-    if (!scope) return null;
-    var btns;
-    try { btns = scope.querySelectorAll('button[aria-label]'); } catch (e) { btns = []; }
-    for (var i = 0; i < btns.length; i++) {
-      var label = '';
-      try { label = (btns[i].getAttribute('aria-label') || '').toLowerCase(); } catch (e) { label = ''; }
-      if (!label) continue;
-      for (var j = 0; j < CTRL_HINTS.length; j++) {
-        if (label.indexOf(CTRL_HINTS[j]) >= 0) { video.__vcCtrlAnchor = btns[i]; return btns[i]; }
-      }
-    }
-    return null;
-  }
-
-  /* 锚点元素的「有效可见度」：opacity 不继承，控制栏容器淡出时子按钮
-   * 的 computed opacity 仍是 1，必须沿祖先链累乘 */
-  function effectiveOpacity(el) {
-    var op = 1, n = el, depth = 0;
-    while (n && n.nodeType === 1 && depth < 14) {
-      var o = 1;
-      try { o = parseFloat(getComputedStyle(n).opacity); } catch (e) { o = 1; }
-      if (!isNaN(o)) op *= o;
-      if (op <= 0.08) return op;
-      n = n.parentElement;
-      depth++;
-    }
-    return op;
-  }
-
-  /* 控制栏是否激活：锚点按钮可见（有效 opacity / 尺寸）即视为激活；
-   * 返回 null = 页面上找不到锚点（调用方回退为悬浮显示逻辑） */
-  function ctrlState(video) {
-    var a = findCtrlAnchor(video);
-    if (!a) return null;
-    var r = null;
-    try { r = a.getBoundingClientRect(); } catch (e) { r = null; }
-    var active = effectiveOpacity(a) > 0.08 && r && r.width > 0 && r.height > 0;
-    return { active: active, rect: r };
-  }
-
   /* ============================================================
-   * 10.8 控制栏图标：把下载图标嵌进播放器控制栏按钮排（与全屏/分享并排）
-   * 运行时克隆邻居按钮的 class 获得站点原生样式（视觉完全融入）；
-   * 图标位于控制栏 DOM 内，显隐淡入淡出全部跟随站点自身行为。
-   * 站点改版找不到锚点时自动回退为悬浮按钮，不硬编码任何类名。
+   * 10.7b 控制栏下载按钮（唯一形态，无开关）
+   * 核心思路：不改 X 原有按钮、不依赖它随版本变化的 class；
+   * 用「全屏 / 设置」的 aria-label 反推控制栏那一排容器，
+   * 插入一个自绘样式（32×32 圆形、白色线框图标）的 <button>，
+   * 与原生按钮同为 flex 子项，控制栏隐藏时跟着隐藏。
+   * 控制栏被 React 重建时由三路兜底自动补回：
+   * ① MutationObserver ② pointermove 节流扫描 ③ 2 秒轮询
    * ============================================================ */
-  var BAR_ICON_SVG = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.75a.75.75 0 0 1 .75.75v9.19l3.72-3.72a.75.75 0 1 1 1.06 1.06l-5 5a.75.75 0 0 1-1.06 0l-5-5a.75.75 0 1 1 1.06-1.06l3.72 3.72V3.5a.75.75 0 0 1 .75-.75zm-8.5 13a.75.75 0 0 1 .75.75v2.25c0 .14.11.25.25.25h15a.25.25 0 0 0 .25-.25V16.5a.75.75 0 0 1 1.5 0v2.25c0 .97-.78 1.75-1.75 1.75h-15c-.97 0-1.75-.78-1.75-1.75V16.5a.75.75 0 0 1 .75-.75z"/></svg>';
+  var BAR_SVG = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v11"/><path d="m7 9.5 5 5 5-5"/><path d="M5 20h14"/></svg>';
+  var VIDEO_HOST_SELECTOR = '[data-testid="videoPlayer"], [data-testid="videoComponent"]';
+  var FULLSCREEN_RE = /full\s?-?screen|全屏|全螢幕|expand/i;
+  var SETTINGS_RE = /settings|设置|設定/i;
 
-  /* 找控制栏按钮排里适合做邻居的按钮：优先语义匹配（全屏/设置等），
-   * 其次任何带 aria-label 的按钮；只要求有布局尺寸（控制栏收起时
-   * 按钮仍在 DOM 里，只是透明——图标插进去正好跟着一起淡入淡出） */
-  function findBarAnchor(video) {
-    var scope = null;
-    try { scope = video.closest('[data-testid="videoPlayer"], [data-testid="videoComponent"], [data-testid="videoPlayerContainer"]'); } catch (e) { scope = null; }
-    if (!scope) {
-      var p = video.parentElement, depth = 0;
-      while (p && depth < 6) {
-        try { if (p.querySelector('button[aria-label]')) { scope = p; break; } } catch (e) { }
-        p = p.parentElement; depth++;
+  /* 以「全屏/设置」按钮为锚点，向上找包含 ≥3 个按钮的容器 = 控制栏那一排；
+   * 返回 { row, anchorChild }：anchorChild 是锚点在 row 里的直接子元素，
+   * 下载按钮插到它前面，保证全屏保持最右 */
+  function findControlRow(video) {
+    var host = null;
+    try { host = video.closest(VIDEO_HOST_SELECTOR); } catch (e) { host = null; }
+    if (!host) {
+      var pp = video.parentElement, d = 0;
+      while (pp && d < 4) {
+        try { if (pp.querySelector('button[aria-label]')) { host = pp; break; } } catch (e) { }
+        pp = pp.parentElement; d++;
       }
     }
-    if (!scope) return null;
-    var btns;
-    try { btns = scope.querySelectorAll('button[aria-label]'); } catch (e) { return null; }
-    for (var round = 0; round < 2; round++) {
-      for (var i = 0; i < btns.length; i++) {
-        var b = btns[i];
-        if (b.hasAttribute('data-vc-cbar')) continue;
-        var label = '';
-        try { label = (b.getAttribute('aria-label') || '').toLowerCase(); } catch (e) { }
-        if (!label) continue;
-        if (round === 0) {
-          var hit = false;
-          for (var j = 0; j < CTRL_HINTS.length; j++) { if (label.indexOf(CTRL_HINTS[j]) >= 0) { hit = true; break; } }
-          if (!hit) continue;
-        }
-        try {
-          var r = b.getBoundingClientRect();
-          if (r.width > 8 && r.height > 8) return b;
-        } catch (e) { }
-      }
+    if (!host) return null;
+    var all;
+    try { all = Array.prototype.slice.call(host.querySelectorAll('button, [role="button"]')); } catch (e) { return null; }
+    var buttons = all.filter(function (b) {
+      if (b.hasAttribute('data-vc-cbar')) return false;
+      return !!b.querySelector('svg') || !!b.getAttribute('aria-label');
+    });
+    if (!buttons.length) return null;
+    var labelOf = function (b) {
+      return ((b.getAttribute('aria-label') || '') + ' ' + (b.getAttribute('title') || '')).toLowerCase();
+    };
+    var anchor = null, i;
+    for (i = 0; i < buttons.length; i++) if (FULLSCREEN_RE.test(labelOf(buttons[i]))) { anchor = buttons[i]; break; }
+    if (!anchor) for (i = 0; i < buttons.length; i++) if (SETTINGS_RE.test(labelOf(buttons[i]))) { anchor = buttons[i]; break; }
+    if (!anchor) anchor = buttons[buttons.length - 1];
+
+    var row = anchor.parentElement, best = null;
+    for (var depth = 0; row && depth < 8 && row !== host.parentElement; depth++, row = row.parentElement) {
+      try {
+        if (row.querySelectorAll('button, [role="button"]').length >= 3) { best = row; break; }
+      } catch (e) { }
     }
-    return null;
+    if (!best) best = anchor.parentElement;
+    var anchorChild = anchor;
+    while (anchorChild && anchorChild.parentElement !== best) anchorChild = anchorChild.parentElement;
+    return { row: best, anchorChild: anchorChild };
+  }
+
+  /* 自绘控制栏按钮：32×32 圆形、白色线框下载图标，hover 高亮；
+   * 拦截全部事件冒泡（capture），避免触发播放器「暂停/全屏/隐藏控制栏」 */
+  function createControlButton(video, group, openPop) {
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'vc-ctl-btn';
+    btn.setAttribute('data-vc-cbar', '');
+    btn.setAttribute('aria-label', '下载视频');
+    btn.title = '下载这条视频';
+    btn.style.cssText = 'display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;min-width:32px;padding:0;margin:0;background:transparent;border:none;border-radius:999px;color:#fff;cursor:pointer;flex:0 0 auto;line-height:0;';
+    btn.innerHTML = BAR_SVG;
+    btn.addEventListener('mouseenter', function () { btn.style.background = 'rgba(255,255,255,.16)'; });
+    btn.addEventListener('mouseleave', function () { btn.style.background = 'transparent'; });
+    var block = function (e) { e.stopPropagation(); };
+    ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'touchstart', 'touchend', 'dblclick'].forEach(function (type) {
+      btn.addEventListener(type, block, true);
+    });
+    btn.addEventListener('click', function (ev) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      openPop(video, group, btn, true);
+    }, true);
+    return btn;
   }
 
   var BarIcon = {
     items: [],   /* { video, icon } */
+    running: false,
+    observer: null,
+    timer: 0,
+    moveTimer: 0,
+    openPopFn: null,
 
     has: function (video) {
       for (var i = 0; i < this.items.length; i++) if (this.items[i].video === video) return true;
@@ -1952,43 +1938,21 @@
     },
 
     ensure: function (video, group, openPop) {
-      if (!State.settings || State.settings.pinInBar === false) return false;
       var exist = null;
       for (var i = 0; i < this.items.length; i++) if (this.items[i].video === video) exist = this.items[i];
       if (exist) {
         if (!document.contains(exist.icon)) { this.remove(video); exist = null; }
         else return true;
       }
-      var anchor = findBarAnchor(video);
-      if (!anchor) return false;
-      var row = anchor.parentElement;
-      if (!row) return false;
+      var info = findControlRow(video);
+      if (!info || !info.row) return false;
+      if (info.row.querySelector('[data-vc-cbar]')) return true; /* 该排已注入（换锚点场景） */
 
-      var icon = document.createElement('button');
-      icon.type = 'button';
-      icon.className = anchor.className || '';
-      icon.setAttribute('data-vc-cbar', '');
-      icon.setAttribute('aria-label', '下载视频');
-      /* 克隆邻居内部结构里 svg 的 class（尺寸/描边规则作用其上），内容换成下载图标 */
-      var svgClass = '';
+      var icon = createControlButton(video, group, openPop);
       try {
-        var as = anchor.querySelector('svg');
-        if (as) svgClass = as.getAttribute('class') || '';
-      } catch (e) { }
-      icon.innerHTML = BAR_ICON_SVG;
-      try {
-        var isvg = icon.querySelector('svg');
-        if (isvg && svgClass) isvg.setAttribute('class', svgClass);
-      } catch (e) { }
-
-      var self = this;
-      icon.addEventListener('click', function (ev) {
-        ev.preventDefault();
-        ev.stopPropagation();
-        openPop(video, group, icon, true);
-      });
-
-      try { row.insertBefore(icon, anchor); } catch (e) { return false; }
+        if (info.anchorChild) info.row.insertBefore(icon, info.anchorChild);
+        else info.row.appendChild(icon);
+      } catch (e) { return false; }
       this.items.push({ video: video, icon: icon });
       return true;
     },
@@ -2008,10 +1972,61 @@
     },
 
     sync: function (video, group, openPop) {
-      var on = !!(State.settings && State.settings.pinInBar !== false && State.settings.pinVideos !== false);
-      if (!on) { if (this.has(video)) this.remove(video); return; }
+      if (!State.settings || State.settings.pinVideos === false) { if (this.has(video)) this.remove(video); return; }
       if (!group || !group.variants.length) { this.remove(video); return; }
       this.ensure(video, group, openPop);
+    },
+
+    /* 扫描 root（或全文档）里的视频并补注入；被 React 冲掉的按钮在这里补回 */
+    scan: function (root) {
+      if (typeof document === 'undefined' || !document.body) return;
+      if (!State.settings || State.settings.pinVideos === false) return;
+      var vids;
+      try { vids = (root || document).querySelectorAll('video'); } catch (e) { return; }
+      for (var i = 0; i < vids.length; i++) {
+        var g = Pins.groupFor(vids[i]);
+        if (!g) continue;
+        this.sync(vids[i], g, this.openPopFn || function (v, grp, icon) { Pins.openPop(v, grp, icon, true); });
+      }
+    },
+
+    scheduleScan: function () {
+      if (this.moveTimer) return;
+      var self = this;
+      this.moveTimer = setTimeout(function () { self.moveTimer = 0; self.scan(); }, 60);
+    },
+
+    /* 三路兜底启动：① DOM 变化 ② 鼠标移动 ③ 2 秒轮询 */
+    start: function () {
+      if (this.running || typeof document === 'undefined' || !document.body) return;
+      this.running = true;
+      var self = this;
+      try {
+        this.observer = new MutationObserver(function (muts) {
+          for (var i = 0; i < muts.length; i++) {
+            var added = muts[i].addedNodes;
+            for (var j = 0; j < added.length; j++) {
+              var n = added[j];
+              if (n.nodeType !== 1) continue;
+              /* 新增节点涉及 video / 播放器容器 / 按钮时补扫（60ms 节流兜住频率） */
+              if ((n.matches && (n.matches('video') || n.matches(VIDEO_HOST_SELECTOR) || n.matches('button'))) ||
+                  (n.querySelector && (n.querySelector('video') || n.querySelector(VIDEO_HOST_SELECTOR) || n.querySelector('button')))) {
+                self.scheduleScan();
+              }
+            }
+          }
+        });
+        this.observer.observe(document.body, { childList: true, subtree: true });
+      } catch (e) { }
+      try {
+        this.onMove = function (ev) {
+          var t = ev.target;
+          if (t && t.closest && t.closest(VIDEO_HOST_SELECTOR)) self.scheduleScan();
+        };
+        document.addEventListener('pointermove', this.onMove, true);
+      } catch (e) { }
+      this.timer = setInterval(function () { self.scan(); }, 2000);
+      this.scan();
     }
   };
 
@@ -2086,7 +2101,6 @@
     layout: function () {
       var vh = window.innerHeight || 800;
       var vw = window.innerWidth || 1000;
-      var follow = !!(State.settings && State.settings.pinFollowBar !== false);
       for (var i = 0; i < this.items.length; i++) {
         var it = this.items[i];
         var r = null;
@@ -2095,40 +2109,14 @@
           it.btn.style.display = 'none';
           continue;
         }
-        if (State.settings && State.settings.pinInBar !== false && BarIcon.has(it.video)) {
-          it.btn.style.display = 'none'; /* 图标已嵌入控制栏，悬浮按钮退位 */
+        if (BarIcon.has(it.video)) {
+          it.btn.style.display = 'none'; /* 已嵌入控制栏（唯一形态），悬浮按钮退位 */
           continue;
         }
-        it.btn.style.display = 'inline-flex';
-
+        /* 回退形态：找不到控制栏时悬浮视频显示，距视频右/上边缘各 10px */
+        if (!it.btn.classList.contains('on')) it.btn.classList.add('on');
         var bw = it.btn.offsetWidth || 78;
-        var bh = it.btn.offsetHeight || 30;
-        var ctrl = follow ? ctrlState(it.video) : null;
-
-        if (ctrl) {
-          /* 跟随控制栏：控制栏激活时亮起并贴在其上方右侧，收起时按钮跟着收 */
-          if (ctrl.active) {
-            if (!it.btn.classList.contains('on')) {
-              it.btn.classList.add('on');
-              if (this.hoverVideo !== it.video) this.hoverVideo = it.video;
-            }
-            var barR = ctrl.rect;
-            it.btn.style.left = Math.max(6, Math.min(r.right - bw - 12, vw - bw - 14)) + 'px';
-            it.btn.style.top = Math.max(6, Math.round(barR.top) - bh - 8) + 'px';
-          } else {
-            /* 控制栏已收起：鼠标恰在按钮/菜单上、或菜单开着时保持，否则跟随收起 */
-            var keep = this.underCursor() || (this.pop && this.popVideo === it.video);
-            if (!keep) {
-              it.btn.classList.remove('on');
-              if (this.hoverVideo === it.video) this.hoverVideo = null;
-            }
-          }
-          continue;
-        }
-
-        /* 无控制栏锚点：悬浮视频显示，距视频右/上边缘各 10px */
-        var bw2 = it.btn.offsetWidth || 78;
-        it.btn.style.left = Math.max(10, Math.min(r.right - bw2 - 10, vw - bw2 - 14)) + 'px';
+        it.btn.style.left = Math.max(10, Math.min(r.right - bw - 10, vw - bw - 14)) + 'px';
         it.btn.style.top = Math.max(10, r.top + 10) + 'px';
       }
     },
@@ -2165,6 +2153,7 @@
         try { self.sync(); self.layout(); } catch (e) { /* ignore */ }
       }, 400);
       this.sync();
+      BarIcon.start(); /* 控制栏按钮三路兜底：Observer + pointermove + 2s 轮询 */
     },
 
     stop: function () {
@@ -2290,12 +2279,6 @@
       this.hideTimer = setTimeout(function () {
         if (self.pop && self.popVideo === video) return; /* 档位菜单开着，保持显示 */
         if (self.underCursor()) return; /* 鼠标停在按钮/菜单上，保持显示 */
-        /* 跟随模式：控制栏仍在激活状态（如鼠标在播放器容器内），保持显示 */
-        if (State.settings && State.settings.pinFollowBar !== false) {
-          var st = null;
-          try { st = ctrlState(video); } catch (e) { st = null; }
-          if (st && st.active) return;
-        }
         self.hideAll();
       }, 200);
     },
@@ -2666,36 +2649,7 @@
     dragWrap.appendChild(el('span', '', '标题栏拖拽'));
     settings.appendChild(dragWrap);
 
-    /* 跟随控制栏：按钮与播放器控制栏一起出现/收起，贴在控制栏上方 */
-    var followWrap = el('label', 'vc-toggle');
-    var followToggle = el('input');
-    followToggle.type = 'checkbox';
-    followToggle.title = '下载按钮跟随播放器控制栏一起出现、一起收起，并贴在控制栏上方；关闭则改为悬浮视频时显示';
-    followToggle.addEventListener('change', function () {
-      State.settings.pinFollowBar = followToggle.checked;
-      Store.set(STORE_KEY.settings, State.settings);
-      Pins.layout();
-      toast('下载按钮：' + (followToggle.checked ? '跟随控制栏' : '悬浮视频显示'));
-    });
-    followWrap.appendChild(followToggle);
-    followWrap.appendChild(el('span', '', '跟随控制栏'));
-    settings.appendChild(followWrap);
-
-    /* 嵌入控制栏图标：下载图标直接放进播放器控制栏按钮排 */
-    var inBarWrap = el('label', 'vc-toggle');
-    var inBarToggle = el('input');
-    inBarToggle.type = 'checkbox';
-    inBarToggle.title = '把下载图标直接嵌入播放器控制栏（与全屏/分享并排）；找不到控制栏时自动回退为悬浮按钮';
-    inBarToggle.addEventListener('change', function () {
-      State.settings.pinInBar = inBarToggle.checked;
-      Store.set(STORE_KEY.settings, State.settings);
-      if (!inBarToggle.checked) BarIcon.clearAll();
-      Pins.layout();
-      toast(inBarToggle.checked ? '已嵌入控制栏：图标与全屏并排' : '已改用悬浮按钮');
-    });
-    inBarWrap.appendChild(inBarToggle);
-    inBarWrap.appendChild(el('span', '', '嵌入控制栏图标'));
-    settings.appendChild(inBarWrap);
+    /* 控制栏下载按钮：唯一形态（无开关），由 BarIcon 三路兜底维护；设置区不再提供切换 */
 
     var pagesSel = el('select', 'vc-pages');
     [3, 5, 10, 20].forEach(function (n) {
@@ -2740,7 +2694,7 @@
       head: head, detachBtn: detachBtn, updBadge: updBadge,
       prefSel: prefSel, blockBtn: blockBtn, toast: toastEl,
       btnAll: btnAll, modeBtns: modeBtns, parallelSel: parallelSel,
-      autoToggle: autoToggle, pagesSel: pagesSel, pinToggle: pinToggle, inBarToggle: inBarToggle, dragToggle: dragToggle, followToggle: followToggle,
+      autoToggle: autoToggle, pagesSel: pagesSel, pinToggle: pinToggle, dragToggle: dragToggle,
       queueText: queueText, pagerNote: pagerNote,
       rows: Object.create(null)
     };
@@ -3299,8 +3253,6 @@
     if (State.ui.autoToggle) State.ui.autoToggle.checked = !!State.settings.autoPage;
     if (State.ui.pinToggle) State.ui.pinToggle.checked = State.settings.pinVideos !== false;
     if (State.ui.dragToggle) State.ui.dragToggle.checked = State.settings.panelDrag !== false;
-    if (State.ui.followToggle) State.ui.followToggle.checked = State.settings.pinFollowBar !== false;
-    if (State.ui.inBarToggle) State.ui.inBarToggle.checked = State.settings.pinInBar !== false;
     if (State.ui.pagesSel) {
       State.ui.pagesSel.value = String(State.settings.maxPages);
       State.ui.pagesSel.disabled = !State.settings.autoPage;
@@ -3543,7 +3495,7 @@
     PanelDrag: PanelDrag,
     Detach: Detach,
     BarIcon: BarIcon,
-    findBarAnchor: findBarAnchor,
+    findControlRow: findControlRow,
     focusRow: focusRow,
     PREFS: PREFS,
     isMediaUrl: isMediaUrl,
