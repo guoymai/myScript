@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>视频嗅探 · 网页视频下载器 v2.1.2</title>
+<title>视频嗅探 · 网页视频下载器 v2.1.3</title>
 <style>
   :root{
     --bg:#070910; --card:#12161f; --card2:#0e121a; --line:rgba(255,255,255,.08);
@@ -153,7 +153,7 @@
           <rect x="2.5" y="5" width="19" height="14" rx="3"/><path d="M10 9.5l5 2.5-5 2.5z"/>
         </svg>
       </div>
-      <h1>视频嗅探 · 网页视频下载器 <span class="ver">v2.1.2</span></h1>
+      <h1>视频嗅探 · 网页视频下载器 <span class="ver">v2.1.3</span></h1>
     </div>
     <p class="tag">嗅探当前页面上的视频，按你选定的分辨率下载成一个文件。对 x.com 做了专门适配。</p>
     <div class="meta-row">
@@ -163,7 +163,7 @@
       <span class="chip">视频旁一键下载</span>
       <span class="chip">按序 / 并行队列</span>
       <span class="chip">自动翻页（可限页数）</span>
-      <span class="chip">单文件 126 KB · 零依赖</span>
+      <span class="chip">单文件 127 KB · 零依赖</span>
     </div>
     <div class="actions">
       <button id="btnInstall" class="btn primary" type="button">
@@ -410,7 +410,7 @@
   </section>
 
   <footer>
-    单文件脚本 <code>video-catcher.user.js</code> · v2.1.2 · MIT · 126 KB ·
+    单文件脚本 <code>video-catcher.user.js</code> · v2.1.3 · MIT · 127 KB ·
     本页与脚本放在同一目录时，「安装脚本」会交给脚本管理器完成安装；单独拷走本页也能复制或下载脚本。
   </footer>
 </div>
@@ -437,7 +437,7 @@
 // @name         视频嗅探 · 网页视频下载器（可选分辨率）
 // @name:en      Video Catcher · Page Video Downloader
 // @namespace    dumate.video-catcher
-// @version      2.1.2
+// @version      2.1.3
 // @description  嗅探当前页面上的视频：读取 <video>、拦截已加载的 mp4/m3u8 请求，解析 HLS 主播放列表的分辨率档位，按你选定的分辨率下载成单个文件；对 x.com（X）做了专门适配：优先抓取「音视频合一」的 mp4 直链，音轨分离源在下载视频后自动附带音频轨，不再下载出无声视频；下载图标直接嵌入播放器控制栏按钮排（与全屏/分享并排，X 改版自动回退为悬浮按钮）；每 24 小时自动检查新版本，发现新版会在面板提示并可一键安装。
 // @author       DuMate
 // @license      MIT
@@ -462,7 +462,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '2.1.2';
+  var VERSION = '2.1.3';
 
   /* ============================================================
    * 0. 常量与默认配置
@@ -1589,6 +1589,7 @@
   var Queue = {
     tasks: [],
     running: 0,
+    serialGap: false,
     done: 0,
     failed: 0,
     batch: 0,
@@ -1633,6 +1634,10 @@
     },
 
     pump: function () {
+      /* 串行模式：上一个任务刚触发浏览器保存（blob 落盘），
+       * 稍等片刻再启动下一个，让 Chrome 下载列表呈现「第一个完全
+       * 下载完后才开始第二个」，也避免保存高峰叠加热请求 */
+      if (this.serialGap) return;
       var limit = parallelLimitOf(State.settings);
       while (this.running < limit) {
         var next = null;
@@ -1649,6 +1654,15 @@
       var self = this;
       task.status = 'running';
       self.running++;
+      var finishAndPump = function () {
+        var serial = State.settings && State.settings.mode !== 'parallel';
+        if (serial) {
+          self.serialGap = true;
+          setTimeout(function () { self.serialGap = false; self.pump(); }, 1200);
+        } else {
+          self.pump();
+        }
+      };
       runDownload(task.group, task.variant, function (loaded, total) {
         task.pct = total ? Math.min(96, Math.round(loaded / total * 100)) : Math.min(94, (task.pct || 0) + 2);
         self.render();
@@ -1670,14 +1684,14 @@
         task.pct = 100;
         self.done++;
         self.running--;
-        self.pump();
+        finishAndPump();
         maybeSaveAudioSidecar(task.group, task.variant, name);
       }).catch(function (e) {
         task.status = 'failed';
         task.error = (e && e.message) ? e.message : '未知错误';
         self.failed++;
         self.running--;
-        self.pump();
+        finishAndPump();
       });
     },
 
@@ -1805,8 +1819,8 @@
     State.settings.autoPage = true;
     Store.set(STORE_KEY.settings, State.settings);
     updateSettingsUI();
-    toast('自动翻页已开启：最多 ' + Pager.max + ' 页', 3200);
-    pagerStep();
+    /* 只启用模式，不立即下载：由「全部下载」触发，每页全部下载完后才翻页 */
+    toast('自动翻页已开启（最多 ' + Pager.max + ' 页）：点「全部下载」开始，每页下载完后自动翻页', 4200);
   }
 
   function stopPager(reason) {
@@ -2658,23 +2672,17 @@
     prefSel.value = State.settings.pref;
     settings.appendChild(prefSel);
 
-    /* 下载方式：按序 / 并行 */
-    var modeBtns = [];
-    var modeOpts = [['serial', '按序'], ['parallel', '并行']];
-    modeOpts.forEach(function (it) {
-      var btn = el('button', 'vc-seg', it[1]);
-      btn.setAttribute('data-mode', it[0]);
-      btn.title = it[0] === 'serial' ? '一个一个来：前一个下完再下一个' : '多个同时下载（路数在右边选）';
-      btn.addEventListener('click', function () {
-        State.settings.mode = it[0];
-        Store.set(STORE_KEY.settings, State.settings);
-        updateSettingsUI();
-        Queue.pump();
-        toast('下载方式：' + (it[0] === 'parallel' ? '并行' : '按序'));
-      });
-      modeBtns.push(btn);
-      settings.appendChild(btn);
+    /* 下载方式：单按钮切换（按序 ↔ 并行），点一下即切，不会找不到关闭并行的入口 */
+    var modeBtn = el('button', 'vc-seg');
+    modeBtn.title = '点击切换下载方式：按序（一个下载完再下一个）↔ 并行（多个同时下载）';
+    modeBtn.addEventListener('click', function () {
+      State.settings.mode = State.settings.mode === 'parallel' ? 'serial' : 'parallel';
+      Store.set(STORE_KEY.settings, State.settings);
+      updateSettingsUI();
+      Queue.pump();
+      toast('下载方式：' + (State.settings.mode === 'parallel' ? '并行' : '按序'));
     });
+    settings.appendChild(modeBtn);
 
     var parallelSel = el('select', 'vc-parallel');
     [2, 3, 4].forEach(function (n) {
@@ -2682,7 +2690,7 @@
       opt.value = String(n);
       parallelSel.appendChild(opt);
     });
-    parallelSel.title = '并行下载时同时进行的任务数';
+    parallelSel.title = '并行下载时同时进行的任务数（仅并行模式）';
     parallelSel.addEventListener('change', function () {
       State.settings.parallel = parseInt(parallelSel.value, 10) || 3;
       Store.set(STORE_KEY.settings, State.settings);
@@ -2775,7 +2783,7 @@
       root: root, fab: fab, fabText: fabText, panel: panel, list: list, note: note,
       head: head, detachBtn: detachBtn, updBadge: updBadge,
       prefSel: prefSel, blockBtn: blockBtn, toast: toastEl,
-      btnAll: btnAll, modeBtns: modeBtns, parallelSel: parallelSel,
+      btnAll: btnAll, modeBtn: modeBtn, parallelSel: parallelSel,
       autoToggle: autoToggle, pagesSel: pagesSel, pinToggle: pinToggle, dragToggle: dragToggle,
       queueText: queueText, pagerNote: pagerNote,
       rows: Object.create(null)
@@ -2788,7 +2796,9 @@
     rescan.addEventListener('click', function () { rescanAll(); });
     btnAll.addEventListener('click', function () {
       var n = enqueueAll(true);
-      if (!n) toast('没有可加入队列的视频（先让页面播放几秒）');
+      if (!n && !Pager.active) toast('没有可加入队列的视频（先让页面播放几秒）');
+      /* 自动翻页开启时：本页全部下载完后自动翻下一页继续 */
+      if (State.settings.autoPage && !Pager.active) pagerStep();
     });
     prefSel.addEventListener('change', function () {
       State.settings.pref = prefSel.value;
@@ -3326,11 +3336,9 @@
   function updateSettingsUI() {
     if (!State.ui || !State.settings) return;
     var parallel = State.settings.mode === 'parallel';
-    if (State.ui.modeBtns) {
-      for (var i = 0; i < State.ui.modeBtns.length; i++) {
-        var btn = State.ui.modeBtns[i];
-        btn.classList.toggle('on', btn.getAttribute('data-mode') === State.settings.mode);
-      }
+    if (State.ui.modeBtn) {
+      State.ui.modeBtn.textContent = parallel ? '下载方式：并行' : '下载方式：按序';
+      State.ui.modeBtn.classList.toggle('on', parallel);
     }
     if (State.ui.parallelSel) {
       State.ui.parallelSel.style.display = parallel ? '' : 'none';
