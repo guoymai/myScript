@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>视频嗅探 · 网页视频下载器 v2.1.1</title>
+<title>视频嗅探 · 网页视频下载器 v2.1.2</title>
 <style>
   :root{
     --bg:#070910; --card:#12161f; --card2:#0e121a; --line:rgba(255,255,255,.08);
@@ -153,7 +153,7 @@
           <rect x="2.5" y="5" width="19" height="14" rx="3"/><path d="M10 9.5l5 2.5-5 2.5z"/>
         </svg>
       </div>
-      <h1>视频嗅探 · 网页视频下载器 <span class="ver">v2.1.1</span></h1>
+      <h1>视频嗅探 · 网页视频下载器 <span class="ver">v2.1.2</span></h1>
     </div>
     <p class="tag">嗅探当前页面上的视频，按你选定的分辨率下载成一个文件。对 x.com 做了专门适配。</p>
     <div class="meta-row">
@@ -163,7 +163,7 @@
       <span class="chip">视频旁一键下载</span>
       <span class="chip">按序 / 并行队列</span>
       <span class="chip">自动翻页（可限页数）</span>
-      <span class="chip">单文件 125 KB · 零依赖</span>
+      <span class="chip">单文件 126 KB · 零依赖</span>
     </div>
     <div class="actions">
       <button id="btnInstall" class="btn primary" type="button">
@@ -366,7 +366,7 @@
     </details>
     <details>
       <summary>档位菜单里的列表和面板下拉一样全吗？</summary>
-      <p>v2.1 起档位菜单显示<b>全部档位</b>：默认画质排在第一个（带「默认」徽章），其余按画质排序，识别不出分辨率的备用源单独分组排在末尾。列表限高约 300px，超出部分滚动查看——滚动条只有 4px 宽、平时几乎隐形，悬停菜单时才会稍稍显色。</p>
+      <p>v2.1 起档位菜单显示<b>全部档位</b>：默认画质排在第一个（带「默认」徽章），其余按画质排序。备用源（识别不出分辨率的源）默认<b>收起</b>，只显示「▸ 备用源（画质未知 · N）」一行，点击可展开/收起完整清单；点菜单顶部的标题栏即可关闭菜单。列表限高约 300px，滚动条只有 4px 宽、平时几乎隐形，悬停菜单时才稍稍显色。</p>
     </details>
     <details>
       <summary>为什么有的视频（比如 GIF）看不到控制栏下载图标？</summary>
@@ -410,7 +410,7 @@
   </section>
 
   <footer>
-    单文件脚本 <code>video-catcher.user.js</code> · v2.1.1 · MIT · 125 KB ·
+    单文件脚本 <code>video-catcher.user.js</code> · v2.1.2 · MIT · 126 KB ·
     本页与脚本放在同一目录时，「安装脚本」会交给脚本管理器完成安装；单独拷走本页也能复制或下载脚本。
   </footer>
 </div>
@@ -437,7 +437,7 @@
 // @name         视频嗅探 · 网页视频下载器（可选分辨率）
 // @name:en      Video Catcher · Page Video Downloader
 // @namespace    dumate.video-catcher
-// @version      2.1.1
+// @version      2.1.2
 // @description  嗅探当前页面上的视频：读取 <video>、拦截已加载的 mp4/m3u8 请求，解析 HLS 主播放列表的分辨率档位，按你选定的分辨率下载成单个文件；对 x.com（X）做了专门适配：优先抓取「音视频合一」的 mp4 直链，音轨分离源在下载视频后自动附带音频轨，不再下载出无声视频；下载图标直接嵌入播放器控制栏按钮排（与全屏/分享并排，X 改版自动回退为悬浮按钮）；每 24 小时自动检查新版本，发现新版会在面板提示并可一键安装。
 // @author       DuMate
 // @license      MIT
@@ -462,7 +462,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '2.1.1';
+  var VERSION = '2.1.2';
 
   /* ============================================================
    * 0. 常量与默认配置
@@ -2228,6 +2228,11 @@
       var unknownN = allV.length - knownV.length;
       head.textContent = (group.author ? '@' + group.author + ' · ' : '') + allV.length + ' 个档位'
         + (unknownN ? '（' + unknownN + ' 个备用源）' : '');
+      head.title = '点击关闭菜单';
+      head.addEventListener('click', function (ev) {
+        ev.stopPropagation();
+        self.closePop();
+      });
       pop.appendChild(head);
 
       var list = knownV.length ? knownV : allV;
@@ -2242,7 +2247,7 @@
 
       /* 滚动列表：限高 + 细滚动条（平时几乎隐形，悬停菜单时稍显） */
       var scroll = el('div', 'vc-pin-list');
-      var addItem = function (v, dim) {
+      var addItem = function (v, dim, target) {
         var isDef = pref && v.url === pref.url;
         var item = el('button', 'vc-pin-item' + (dim ? ' dim' : ''));
         item.type = 'button';
@@ -2253,12 +2258,27 @@
           if (Queue.add(group, v)) toast('已加入队列：' + variantLabel(v));
           self.closePop();
         });
-        scroll.appendChild(item);
+        (target || scroll).appendChild(item);
       };
       for (var i = 0; i < list.length; i++) addItem(list[i], false);
       if (unknownV.length && knownV.length) {
-        scroll.appendChild(el('div', 'vc-pin-group', '备用源（画质未知）'));
-        for (var u = 0; u < unknownV.length; u++) addItem(unknownV[u], true);
+        /* 备用源默认收起：点分组标题展开/收起 */
+        var groupTitle = el('div', 'vc-pin-group');
+        groupTitle.title = '点击展开/收起备用源';
+        var groupBody = el('div', 'vc-pin-sub');
+        groupBody.style.display = 'none';
+        var setG = function (open) {
+          groupTitle.textContent = (open ? '▾' : '▸') + ' 备用源（画质未知 · ' + unknownV.length + '）';
+          groupBody.style.display = open ? '' : 'none';
+        };
+        setG(false);
+        groupTitle.addEventListener('click', function (ev) {
+          ev.stopPropagation();
+          setG(groupBody.style.display === 'none');
+        });
+        for (var u = 0; u < unknownV.length; u++) addItem(unknownV[u], true, groupBody);
+        scroll.appendChild(groupTitle);
+        scroll.appendChild(groupBody);
       }
       pop.appendChild(scroll);
 
@@ -2427,8 +2447,10 @@
     + '.vc-pin-list::-webkit-scrollbar-track{background:transparent}'
     + '.vc-pin-list::-webkit-scrollbar-thumb{background:rgba(102,112,133,.18);border-radius:99px}'
     + '.vc-pin-list:hover::-webkit-scrollbar-thumb{background:rgba(102,112,133,.34)}'
-    + '.vc-pin-group{padding:6px 12px 3px;font-size:10.5px;font-weight:600;color:#98a1b0;'
-    + 'border-top:1px solid #eceef2;margin-top:2px;background:#fafbfd}'
+    + '.vc-pin-group{padding:6px 12px 4px;font-size:10.5px;font-weight:600;color:#98a1b0;'
+    + 'border-top:1px solid #eceef2;margin-top:2px;background:#fafbfd;cursor:pointer;user-select:none}'
+    + '.vc-pin-group:hover{color:#5b8def;background:#f2f5ff}'
+    + '.vc-pin-head{cursor:pointer;user-select:none}'
     + '.vc-pin-item.dim{color:#8a93a3}'
     + '.vc-list{overflow:auto;padding:8px 10px 12px}'
     + '.vc-row{display:flex;gap:9px;padding:8px;border-radius:10px}'
