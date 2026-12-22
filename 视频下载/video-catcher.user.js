@@ -2,7 +2,7 @@
 // @name         视频嗅探 · 网页视频下载器（可选分辨率）
 // @name:en      Video Catcher · Page Video Downloader
 // @namespace    dumate.video-catcher
-// @version      2.1.3
+// @version      2.1.4
 // @description  嗅探当前页面上的视频：读取 <video>、拦截已加载的 mp4/m3u8 请求，解析 HLS 主播放列表的分辨率档位，按你选定的分辨率下载成单个文件；对 x.com（X）做了专门适配：优先抓取「音视频合一」的 mp4 直链，音轨分离源在下载视频后自动附带音频轨，不再下载出无声视频；下载图标直接嵌入播放器控制栏按钮排（与全屏/分享并排，X 改版自动回退为悬浮按钮）；每 24 小时自动检查新版本，发现新版会在面板提示并可一键安装。
 // @author       DuMate
 // @license      MIT
@@ -27,7 +27,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '2.1.3';
+  var VERSION = '2.1.4';
 
   /* ============================================================
    * 0. 常量与默认配置
@@ -1870,11 +1870,23 @@
       });
       pop.appendChild(open);
 
+      document.body.appendChild(pop);
       var br = btn.getBoundingClientRect();
       var vw = window.innerWidth || 1000;
-      pop.style.left = Math.max(6, Math.min(br.right - 220, vw - 228)) + 'px';
-      pop.style.top = Math.max(6, br.bottom + 6) + 'px';
-      this.ensureRoot().appendChild(pop);
+      var vh = window.innerHeight || 800;
+      var mw = pop.offsetWidth || 224;
+      var mh = pop.offsetHeight || 220;
+      /* 水平：右缘对齐按钮右缘，夹在视窗内 */
+      pop.style.left = Math.max(6, Math.min(br.right - mw, vw - mw - 6)) + 'px';
+      /* 垂直自适应：下方放得下就向下展开；视频靠下时自动向上弹；
+       * 两头都放不下则贴视窗底部夹紧，保证菜单永远完整可见 */
+      var below = br.bottom + 6;
+      var above = br.top - 6 - mh;
+      var top;
+      if (below + mh <= vh - 6) top = below;
+      else if (above >= 6) top = above;
+      else top = Math.max(6, vh - mh - 6);
+      pop.style.top = Math.round(Math.max(6, Math.min(top, vh - mh - 6))) + 'px';
       this.pop = pop;
       /* 菜单内部任何点击都不外冒：点标题栏、条目间隙不会误关菜单 */
       pop.addEventListener('mousedown', function (ev) { ev.stopPropagation(); });
@@ -2007,7 +2019,7 @@
     + '.vc-pin:active{transform:translateY(0)}'
     + '.vc-pin-ico{display:block!important;width:14px!important;height:14px!important;flex:0 0 auto!important;margin:0!important;stroke:#fff!important}'
     + '.vc-pin-label{display:inline!important;white-space:nowrap!important;flex:0 0 auto!important;margin:0!important;padding:0!important;line-height:1!important;font-size:12px!important}'
-    + '.vc-pin-pop{position:absolute;width:224px;background:#fff;color:#1f2328;border:1px solid rgba(255,255,255,.12);'
+    + '.vc-pin-pop{position:fixed;z-index:2147483002;width:224px;background:#fff;color:#1f2328;border:1px solid rgba(255,255,255,.12);'
     + 'border-radius:14px;box-sizing:border-box;box-shadow:0 16px 40px rgba(0,0,0,.34);'
     + 'overflow:hidden;font-size:12px;animation:vc-pin-in .16s cubic-bezier(.2,.8,.3,1)}'
     + '@keyframes vc-pin-in{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}'
