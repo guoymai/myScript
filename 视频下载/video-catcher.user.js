@@ -2,7 +2,7 @@
 // @name         视频嗅探 · 网页视频下载器（可选分辨率）
 // @name:en      Video Catcher · Page Video Downloader
 // @namespace    dumate.video-catcher
-// @version      2.0.0
+// @version      2.0.1
 // @description  嗅探当前页面上的视频：读取 <video>、拦截已加载的 mp4/m3u8 请求，解析 HLS 主播放列表的分辨率档位，按你选定的分辨率下载成单个文件；对 x.com（X）做了专门适配：优先抓取「音视频合一」的 mp4 直链，音轨分离源在下载视频后自动附带音频轨，不再下载出无声视频；下载图标直接嵌入播放器控制栏按钮排（与全屏/分享并排，X 改版自动回退为悬浮按钮）；每 24 小时自动检查新版本，发现新版会在面板提示并可一键安装。
 // @author       DuMate
 // @license      MIT
@@ -27,7 +27,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '2.0.0';
+  var VERSION = '2.0.1';
 
   /* ============================================================
    * 0. 常量与默认配置
@@ -1455,18 +1455,24 @@
     var labelOf = function (b) {
       return ((b.getAttribute('aria-label') || '') + ' ' + (b.getAttribute('title') || '')).toLowerCase();
     };
+    /* 锚点必须语义匹配全屏/设置：GIF 类短视频的控制栏只有静音（常在左上角），
+     * 旧版兜底取「最后一个按钮」会把下载按钮插到左上角脱离控制栏——宁可不插 */
     var anchor = null, i;
     for (i = 0; i < buttons.length; i++) if (FULLSCREEN_RE.test(labelOf(buttons[i]))) { anchor = buttons[i]; break; }
     if (!anchor) for (i = 0; i < buttons.length; i++) if (SETTINGS_RE.test(labelOf(buttons[i]))) { anchor = buttons[i]; break; }
-    if (!anchor) anchor = buttons[buttons.length - 1];
+    if (!anchor) return null;
 
-    var row = anchor.parentElement, best = null;
+    /* 向上找控制栏那一排：优先 ≥3 个按钮；简陋控制栏降级 ≥2（必须含锚点且在 host 内） */
+    var row = anchor.parentElement, best = null, fallback2 = null;
     for (var depth = 0; row && depth < 8 && row !== host.parentElement; depth++, row = row.parentElement) {
       try {
-        if (row.querySelectorAll('button, [role="button"]').length >= 3) { best = row; break; }
+        var n = row.querySelectorAll('button, [role="button"]').length;
+        if (n >= 3) { best = row; break; }
+        if (n >= 2 && !fallback2) fallback2 = row;
       } catch (e) { }
     }
-    if (!best) best = anchor.parentElement;
+    if (!best) best = fallback2;
+    if (!best || !host.contains(best) || !best.contains(anchor)) return null;
     var anchorChild = anchor;
     while (anchorChild && anchorChild.parentElement !== best) anchorChild = anchorChild.parentElement;
     return { row: best, anchorChild: anchorChild };
@@ -1481,7 +1487,7 @@
     btn.setAttribute('data-vc-cbar', '');
     btn.setAttribute('aria-label', '下载视频');
     btn.title = '下载这条视频';
-    btn.style.cssText = 'display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;min-width:32px;padding:0;margin:0;background:transparent;border:none;border-radius:999px;color:#fff;cursor:pointer;flex:0 0 auto;line-height:0;';
+    btn.style.cssText = 'display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;min-width:32px;padding:0;margin:0;background:transparent;border:none;border-radius:999px;color:#fff;cursor:pointer;flex:0 0 auto;line-height:0;position:relative;z-index:1;';
     btn.innerHTML = BAR_SVG;
     btn.addEventListener('mouseenter', function () { btn.style.background = 'rgba(255,255,255,.16)'; });
     btn.addEventListener('mouseleave', function () { btn.style.background = 'transparent'; });
@@ -1527,6 +1533,22 @@
         else info.row.appendChild(icon);
       } catch (e) { return false; }
       this.items.push({ video: video, icon: icon });
+      /* 位置校验：若按钮脱离播放器可视范围（插进了隐藏/异常容器）则撤掉，回退悬浮按钮 */
+      try {
+        var self = this;
+        var host = video.closest(VIDEO_HOST_SELECTOR) || video.parentElement;
+        requestAnimationFrame(function () {
+          try {
+            if (!document.contains(icon)) return;
+            var ir = icon.getBoundingClientRect();
+            var hr = host ? host.getBoundingClientRect() : null;
+            var inside = hr && ir.width > 0 && ir.height > 0 &&
+              ir.right >= hr.left - 4 && ir.left <= hr.right + 4 &&
+              ir.bottom >= hr.top - 4 && ir.top <= hr.bottom + 4;
+            if (!inside) self.remove(video);
+          } catch (e) { }
+        });
+      } catch (e) { }
       return true;
     },
 
@@ -1743,6 +1765,14 @@
     },
 
     openPop: function (video, group, btn, embedded) {
+      try {
+        this._openPopInner(video, group, btn, embedded);
+      } catch (e) {
+        try { toast('打开档位菜单失败：' + (e && e.message ? e.message : '未知错误')); } catch (e2) { }
+      }
+    },
+
+    _openPopInner: function (video, group, btn, embedded) {
       var self = this;
       this.closePop();
       this.popVideo = video; /* 菜单打开期间，对应按钮保持可见 */
