@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>视频嗅探 · 网页视频下载器 v1.5.0</title>
+<title>视频嗅探 · 网页视频下载器 v1.6.0</title>
 <style>
   :root{
     --bg:#070910; --card:#12161f; --card2:#0e121a; --line:rgba(255,255,255,.08);
@@ -153,7 +153,7 @@
           <rect x="2.5" y="5" width="19" height="14" rx="3"/><path d="M10 9.5l5 2.5-5 2.5z"/>
         </svg>
       </div>
-      <h1>视频嗅探 · 网页视频下载器 <span class="ver">v1.5.0</span></h1>
+      <h1>视频嗅探 · 网页视频下载器 <span class="ver">v1.6.0</span></h1>
     </div>
     <p class="tag">嗅探当前页面上的视频，按你选定的分辨率下载成一个文件。对 x.com 做了专门适配。</p>
     <div class="meta-row">
@@ -163,7 +163,7 @@
       <span class="chip">视频旁一键下载</span>
       <span class="chip">按序 / 并行队列</span>
       <span class="chip">自动翻页（可限页数）</span>
-      <span class="chip">单文件 103 KB · 零依赖</span>
+      <span class="chip">单文件 111 KB · 零依赖</span>
     </div>
     <div class="actions">
       <button id="btnInstall" class="btn primary" type="button">
@@ -337,6 +337,10 @@
       脚本元数据也带了 <code class="inline">@updateURL / @downloadURL</code>，
       Tampermonkey / Violentmonkey 自身的自动更新同样有效，两条通道互不影响。</p>
     </details>
+<details>
+      <summary>面板可以拖拽或脱离页面吗？</summary>
+      <p>可以。设置区勾选「标题栏拖拽」（默认开）后，按住面板标题栏即可拖到任意位置，松手自动记住，下次打开原地恢复；拖出边界会自动贴边夹紧。点标题栏右侧「脱离」按钮还能把面板弹出到独立小窗口（像浏览器调试工具），主页面继续嗅探和下载，点「收回」或直接关掉独立窗口，面板自动回到页面内；弹窗被浏览器拦截时会给出提示。菜单里也有「面板脱离页面」命令。</p>
+    </details>
     <details>
       <summary>悬浮球可以拖动吗？「视频 N · vX.Y.Z」是什么？</summary>
       <p>可以。按住悬浮球（默认在右下角）拖到任意位置松手即可，面板会跟着走，位置记在脚本存储里，
@@ -386,7 +390,7 @@
   </section>
 
   <footer>
-    单文件脚本 <code>video-catcher.user.js</code> · v1.5.0 · MIT · 103 KB ·
+    单文件脚本 <code>video-catcher.user.js</code> · v1.6.0 · MIT · 111 KB ·
     本页与脚本放在同一目录时，「安装脚本」会交给脚本管理器完成安装；单独拷走本页也能复制或下载脚本。
   </footer>
 </div>
@@ -413,7 +417,7 @@
 // @name         视频嗅探 · 网页视频下载器（可选分辨率）
 // @name:en      Video Catcher · Page Video Downloader
 // @namespace    dumate.video-catcher
-// @version      1.5.0
+// @version      1.6.0
 // @description  嗅探当前页面上的视频：读取 <video>、拦截已加载的 mp4/m3u8 请求，解析 HLS 主播放列表的分辨率档位，按你选定的分辨率下载成单个文件；对 x.com（X）做了专门适配：优先抓取「音视频合一」的 mp4 直链，音轨分离源在下载视频后自动附带音频轨，不再下载出无声视频；每 24 小时自动检查新版本，发现新版会在面板提示并可一键安装。
 // @author       DuMate
 // @license      MIT
@@ -438,13 +442,13 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.5.0';
+  var VERSION = '1.6.0';
 
   /* ============================================================
    * 0. 常量与默认配置
    * ============================================================ */
 
-  var STORE_KEY = { settings: 'vc.settings.v1', upd: 'vc.upd.v1' };
+  var STORE_KEY = { settings: 'vc.settings.v1', upd: 'vc.upd.v1', panelPos: 'vc.panelPos.v1' };
 
   /* pref：默认画质偏好
    *   max  最高可用
@@ -463,7 +467,8 @@
     parallel: 3,        // 并行时同时下载的任务数
     autoPage: false,    // 本页下载完成后自动往下翻
     maxPages: 5,        // 自动翻页最多几页
-    pinVideos: true     // 在每个视频旁边显示下载按钮
+    pinVideos: true,    // 在每个视频旁边显示下载按钮
+    panelDrag: true     // 按住面板标题栏可拖动位置
   };
 
   var PREFS = ['max', '1080', '720', '480', '360', 'min'];
@@ -579,6 +584,7 @@
     out.autoPage = !!out.autoPage;
     out.maxPages = Math.max(1, Math.min(50, parseInt(out.maxPages, 10) || DEFAULT_SETTINGS.maxPages));
     out.pinVideos = out.pinVideos !== false;
+    out.panelDrag = out.panelDrag !== false;
     return out;
   }
 
@@ -2103,6 +2109,8 @@
     + '.vc-panel.on{display:flex}'
     + '.vc-head{display:flex;align-items:center;justify-content:space-between;padding:12px 14px;border-bottom:1px solid #eceef2}'
     + '.vc-title{font-weight:700;font-size:13px}'
+    + '.vc-panel[data-drag=\"1\"] .vc-head{cursor:move;user-select:none;-webkit-user-select:none;touch-action:none}'
+    + '.vc-panel[data-drag=\"1\"] .vc-title::before{content:\"⋮⋮ \";opacity:.4;font-weight:400}'
     + '.vc-head-actions{display:flex;gap:6px}'
     + '.vc-mini{border:1px solid #dfe3ea;background:#fff;color:#3c4450;border-radius:8px;padding:4px 8px;'
     + 'font-size:12px;cursor:pointer}'
@@ -2321,9 +2329,17 @@
     var btnAll = el('button', 'vc-mini', '全部下载');
     btnAll.title = '把列出的视频按默认画质加入下载队列';
     var close = el('button', 'vc-mini', '关闭');
+    close.title = '脱离窗口里点「关闭」会先收回面板再关闭';
+    var detachBtn = el('button', 'vc-mini', '脱离');
+    detachBtn.title = '把面板弹出到独立窗口（像调试工具），主页面继续嗅探';
+    detachBtn.addEventListener('click', function () {
+      if (Detach.isDetached()) Detach.recall(false);
+      else Detach.detach();
+    });
     acts.appendChild(updBadge);
     acts.appendChild(btnAll);
     acts.appendChild(rescan);
+    acts.appendChild(detachBtn);
     acts.appendChild(close);
     head.appendChild(acts);
     panel.appendChild(head);
@@ -2402,6 +2418,20 @@
     pinWrap.appendChild(el('span', '', '视频旁按钮'));
     settings.appendChild(pinWrap);
 
+    /* 标题栏拖拽：按住面板标题栏可把面板拖到任意位置 */
+    var dragWrap = el('label', 'vc-toggle');
+    var dragToggle = el('input');
+    dragToggle.type = 'checkbox';
+    dragToggle.title = '按住面板标题栏可拖动位置，位置会被记住';
+    dragToggle.addEventListener('change', function () {
+      State.settings.panelDrag = dragToggle.checked;
+      Store.set(STORE_KEY.settings, State.settings);
+      PanelDrag.applyState();
+    });
+    dragWrap.appendChild(dragToggle);
+    dragWrap.appendChild(el('span', '', '标题栏拖拽'));
+    settings.appendChild(dragWrap);
+
     var pagesSel = el('select', 'vc-pages');
     [3, 5, 10, 20].forEach(function (n) {
       var opt = el('option', '', '最多 ' + n + ' 页');
@@ -2442,10 +2472,10 @@
 
     State.ui = {
       root: root, fab: fab, fabText: fabText, panel: panel, list: list, note: note,
-      updBadge: updBadge,
+      head: head, detachBtn: detachBtn, updBadge: updBadge,
       prefSel: prefSel, blockBtn: blockBtn, toast: toastEl,
       btnAll: btnAll, modeBtns: modeBtns, parallelSel: parallelSel,
-      autoToggle: autoToggle, pagesSel: pagesSel, pinToggle: pinToggle,
+      autoToggle: autoToggle, pagesSel: pagesSel, pinToggle: pinToggle, dragToggle: dragToggle,
       queueText: queueText, pagerNote: pagerNote,
       rows: Object.create(null)
     };
@@ -2476,9 +2506,166 @@
 
   /* 面板放置：默认向左展开（右缘对齐球右缘）；球被拖到屏幕左侧时自动右移、
    * 并始终夹紧在视窗内，保证拖到左下角面板也不会伸出屏幕 */
+  /* ============================================================
+   * 11.4 面板标题栏拖拽（页面内 fixed 自由定位）与脱离页面（独立窗口）
+   * ============================================================ */
+
+  var PanelDrag = {
+    enabled: function () {
+      return !!(State.settings && State.settings.panelDrag !== false) && !Detach.isDetached();
+    },
+    applyState: function () {
+      if (!State.ui || !State.ui.panel) return;
+      var p = State.ui.panel;
+      if (this.enabled()) {
+        p.setAttribute('data-drag', '1');
+        if (State.panelOpen) this.restore();
+      } else {
+        p.removeAttribute('data-drag');
+        this.dock();
+        if (State.panelOpen) placePanel();
+      }
+    },
+    /* 有存档且开关开启：面板打开时恢复到上次拖到的位置 */
+    restore: function () {
+      var p = State.ui.panel;
+      var pos = Store.get(STORE_KEY.panelPos, null);
+      if (!pos || typeof pos.left !== 'number' || typeof pos.top !== 'number') { this.dock(); return; }
+      p.style.position = 'fixed';
+      p.style.right = 'auto';
+      p.style.bottom = 'auto';
+      var c = this.clampPos(pos.left, pos.top);
+      p.style.left = c.left + 'px';
+      p.style.top = c.top + 'px';
+    },
+    /* 回到停靠模式（跟随悬浮球） */
+    dock: function () {
+      var p = State.ui.panel;
+      p.style.position = '';
+      p.style.left = '';
+      p.style.right = '';
+      p.style.bottom = '';
+    },
+    clampPos: function (left, top) {
+      var p = State.ui.panel;
+      var vw = document.documentElement.clientWidth || window.innerWidth || 1200;
+      var vh = document.documentElement.clientHeight || window.innerHeight || 800;
+      var w = p.offsetWidth || 390;
+      var h = p.offsetHeight || 320;
+      if (!isFinite(left) || left <= 0) left = vw - w - 18;
+      if (!isFinite(top) || top <= 0) top = Math.max(6, vh - h - 90);
+      left = Math.round(Math.min(Math.max(left, 6), Math.max(6, vw - w - 6)));
+      top = Math.round(Math.min(Math.max(top, 6), Math.max(6, vh - h - 6)));
+      return { left: left, top: top };
+    },
+    clampNow: function () {
+      var p = State.ui.panel;
+      if (!p || p.style.position !== 'fixed') return;
+      var c = this.clampPos(parseFloat(p.style.left), parseFloat(p.style.top));
+      p.style.left = c.left + 'px';
+      p.style.top = c.top + 'px';
+    },
+    init: function () {
+      var self = this;
+      if (!State.ui || !State.ui.head || !State.ui.panel) return;
+      State.ui.head.addEventListener('mousedown', function (ev) {
+        if (!self.enabled() || ev.button !== 0) return;
+        var tg = ev.target;
+        if (tg && tg.closest && tg.closest('button, select, input, label')) return;
+        var p = State.ui.panel;
+        var rect = p.getBoundingClientRect();
+        if (p.style.position !== 'fixed') {
+          p.style.position = 'fixed';
+          p.style.left = rect.left + 'px';
+          p.style.top = rect.top + 'px';
+          p.style.right = 'auto';
+          p.style.bottom = 'auto';
+        }
+        var offX = ev.clientX - rect.left;
+        var offY = ev.clientY - rect.top;
+        var move = function (e2) {
+          var c = self.clampPos(e2.clientX - offX, e2.clientY - offY);
+          p.style.left = c.left + 'px';
+          p.style.top = c.top + 'px';
+        };
+        var up = function () {
+          document.removeEventListener('mousemove', move);
+          document.removeEventListener('mouseup', up);
+          try {
+            Store.set(STORE_KEY.panelPos, { left: parseFloat(p.style.left), top: parseFloat(p.style.top) });
+          } catch (e) { /* ignore */ }
+        };
+        document.addEventListener('mousemove', move);
+        document.addEventListener('mouseup', up);
+        ev.preventDefault();
+      });
+    }
+  };
+
+  var Detach = {
+    win: null,
+    poll: 0,
+    isDetached: function () { return !!(this.win && !this.win.closed); },
+    detach: function () {
+      if (this.isDetached()) { try { this.win.focus(); } catch (e) {} return; }
+      if (!State.ui || !State.ui.panel || !State.ui.root) return;
+      var w = null;
+      try {
+        w = window.open('', 'vc-detached', 'width=440,height=680,menubar=no,toolbar=no,location=no,status=no,resizable=yes');
+      } catch (e) { w = null; }
+      if (!w) { toast('弹窗被浏览器拦截：请允许本站弹出窗口后重试'); return; }
+      this.win = w;
+      try {
+        var d = w.document;
+        d.title = '视频嗅探 · 脱离模式';
+        d.body.innerHTML = '';
+        d.body.style.cssText = 'margin:0;background:#eef1f5;';
+        var st = d.createElement('style');
+        st.textContent = CSS;
+        d.head.appendChild(st);
+        var st2 = d.createElement('style');
+        st2.textContent = '.vc-panel{position:static!important;width:100%!important;max-width:none!important;'
+          + 'max-height:none!important;height:100vh!important;display:flex!important;border-radius:0!important;'
+          + 'box-shadow:none!important}.vc-head{cursor:default!important}.vc-list{flex:1!important}';
+        d.head.appendChild(st2);
+        State.ui.panel.classList.add('on');
+        d.body.appendChild(State.ui.panel);   /* 面板整体搬进独立窗口，嗅探/下载仍在主页面跑 */
+        var btn = State.ui.detachBtn;
+        if (btn) { btn.textContent = '收回'; btn.title = '把面板收回页面内'; }
+        var self = this;
+        this.poll = setInterval(function () {
+          if (!self.win || self.win.closed) self.recall(true);
+        }, 500);
+        toast('面板已脱离到独立窗口');
+      } catch (e) {
+        this.win = null;
+        try { w.close(); } catch (e2) { /* ignore */ }
+        toast('脱离失败：' + (e && e.message ? e.message : '未知错误'));
+      }
+    },
+    recall: function (auto) {
+      if (this.poll) { clearInterval(this.poll); this.poll = 0; }
+      var w = this.win;
+      this.win = null;
+      if (w && !w.closed) { try { w.close(); } catch (e) { /* ignore */ } }
+      if (!State.ui || !State.ui.panel || !State.ui.root) return;
+      if (State.ui.panel.ownerDocument !== document) {
+        State.ui.root.appendChild(State.ui.panel);   /* 搬回页面 */
+      }
+      var btn = State.ui.detachBtn;
+      if (btn) { btn.textContent = '脱离'; btn.title = '把面板弹出到独立窗口（像调试工具），主页面继续嗅探'; }
+      State.ui.panel.classList.add('on');
+      PanelDrag.applyState();
+      if (State.panelOpen) placePanel();
+      toast(auto ? '独立窗口已关闭，面板已收回' : '面板已收回页面内');
+    }
+  };
+
   function placePanel() {
     if (!State.ui || !State.ui.panel || !State.ui.root) return;
+    if (Detach.isDetached()) return;
     var panel = State.ui.panel;
+    if (panel.style.position === 'fixed') { PanelDrag.clampNow(); return; }
     if (!panel.classList.contains('on')) {
       panel.style.left = 'auto';
       panel.style.right = '';
@@ -2498,10 +2685,13 @@
 
   function togglePanel(force) {
     var open = (force === undefined) ? !State.panelOpen : !!force;
+    /* 面板脱离在独立窗口时，先收回再处理开关 */
+    if (Detach.isDetached()) Detach.recall(false);
     State.panelOpen = open;
     if (!State.ui) return;
     State.ui.panel.classList.toggle('on', open);
     if (open) {
+      PanelDrag.applyState();
       placePanel();
       scanDom();
       renderList();
@@ -2807,6 +2997,7 @@
     }
     if (State.ui.autoToggle) State.ui.autoToggle.checked = !!State.settings.autoPage;
     if (State.ui.pinToggle) State.ui.pinToggle.checked = State.settings.pinVideos !== false;
+    if (State.ui.dragToggle) State.ui.dragToggle.checked = State.settings.panelDrag !== false;
     if (State.ui.pagesSel) {
       State.ui.pagesSel.value = String(State.settings.maxPages);
       State.ui.pagesSel.disabled = !State.settings.autoPage;
@@ -2844,6 +3035,7 @@
       if (!document.body) return;
       buildUI();
       FabDrag.init();
+      PanelDrag.init();
       scanDom();
       renderUpdBadge();
       if (State.settings.pinVideos !== false) Pins.start();
@@ -2887,6 +3079,10 @@
         });
         GM_registerMenuCommand('视频嗅探 · 屏蔽的来源：' + ((State.settings.blockHosts || []).length), function () {
           clearBlockList(false);
+        });
+        GM_registerMenuCommand('视频嗅探 · 面板脱离页面', function () {
+          if (Detach.isDetached()) Detach.recall(false);
+          else { togglePanel(true); Detach.detach(); }
         });
         GM_registerMenuCommand('视频嗅探 · 当前默认画质：' + prefLabel(State.settings.pref), function () {
           var idx = PREFS.indexOf(State.settings.pref);
@@ -3041,6 +3237,8 @@
     parallelLimitOf: parallelLimitOf,
     Queue: Queue,
     Pager: Pager,
+    PanelDrag: PanelDrag,
+    Detach: Detach,
     PREFS: PREFS,
     isMediaUrl: isMediaUrl,
     classifyUrl: classifyUrl,
