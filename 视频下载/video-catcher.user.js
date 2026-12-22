@@ -2,7 +2,7 @@
 // @name         视频嗅探 · 网页视频下载器（可选分辨率）
 // @name:en      Video Catcher · Page Video Downloader
 // @namespace    dumate.video-catcher
-// @version      2.0.1
+// @version      2.1.0
 // @description  嗅探当前页面上的视频：读取 <video>、拦截已加载的 mp4/m3u8 请求，解析 HLS 主播放列表的分辨率档位，按你选定的分辨率下载成单个文件；对 x.com（X）做了专门适配：优先抓取「音视频合一」的 mp4 直链，音轨分离源在下载视频后自动附带音频轨，不再下载出无声视频；下载图标直接嵌入播放器控制栏按钮排（与全屏/分享并排，X 改版自动回退为悬浮按钮）；每 24 小时自动检查新版本，发现新版会在面板提示并可一键安装。
 // @author       DuMate
 // @license      MIT
@@ -27,7 +27,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '2.0.1';
+  var VERSION = '2.1.0';
 
   /* ============================================================
    * 0. 常量与默认配置
@@ -1797,24 +1797,37 @@
 
       var list = knownV.length ? knownV : allV;
       var pref = pickVariant(list, State.settings.pref);
-      for (var i = 0; i < Math.min(list.length, 5); i++) {
-        (function (v) {
-          var isDef = pref && v.url === pref.url;
-          var item = el('button', 'vc-pin-item');
-          item.type = 'button';
-          item.appendChild(el('span', 'vc-pin-txt', variantLabel(v)));
-          if (isDef) item.appendChild(el('span', 'vc-pin-def', '默认'));
-          item.addEventListener('click', function (ev) {
-            ev.stopPropagation();
-            if (Queue.add(group, v)) toast('已加入队列：' + variantLabel(v));
-            self.closePop();
-          });
-          pop.appendChild(item);
-        })(list[i]);
+      /* 默认档置顶，其余按画质排序跟在后面 */
+      if (pref) {
+        var di = -1;
+        for (var d = 0; d < list.length; d++) if (list[d].url === pref.url) { di = d; break; }
+        if (di > 0) { var dv = list.splice(di, 1)[0]; list.unshift(dv); }
       }
+      var unknownV = allV.filter(function (v) { return !(v.width || v.height); });
 
-      var open = el('button', 'vc-pin-item vc-pin-open',
-        (unknownN && knownV.length) ? '打开面板 · 还有 ' + unknownN + ' 个备用源' : '打开面板');
+      /* 滚动列表：限高 + 细滚动条（平时几乎隐形，悬停菜单时稍显） */
+      var scroll = el('div', 'vc-pin-list');
+      var addItem = function (v, dim) {
+        var isDef = pref && v.url === pref.url;
+        var item = el('button', 'vc-pin-item' + (dim ? ' dim' : ''));
+        item.type = 'button';
+        item.appendChild(el('span', 'vc-pin-txt', variantLabel(v)));
+        if (isDef) item.appendChild(el('span', 'vc-pin-def', '默认'));
+        item.addEventListener('click', function (ev) {
+          ev.stopPropagation();
+          if (Queue.add(group, v)) toast('已加入队列：' + variantLabel(v));
+          self.closePop();
+        });
+        scroll.appendChild(item);
+      };
+      for (var i = 0; i < list.length; i++) addItem(list[i], false);
+      if (unknownV.length && knownV.length) {
+        scroll.appendChild(el('div', 'vc-pin-group', '备用源（画质未知）'));
+        for (var u = 0; u < unknownV.length; u++) addItem(unknownV[u], true);
+      }
+      pop.appendChild(scroll);
+
+      var open = el('button', 'vc-pin-item vc-pin-open', '打开面板');
       open.type = 'button';
       open.addEventListener('click', function (ev) {
         ev.stopPropagation();
@@ -1973,6 +1986,15 @@
     + 'padding:2px 7px;border-radius:999px;line-height:1.4}'
     + '.vc-pin-item:hover{background:#eef3ff;color:#3b5bdb}'
     + '.vc-pin-open{color:#5b8def;font-weight:600;border-top:1px solid #eceef2;justify-content:center}'
+    + '.vc-pin-list{max-height:300px;overflow-y:auto;overscroll-behavior:contain;'
+    + 'scrollbar-width:thin;scrollbar-color:rgba(102,112,133,.22) transparent}'
+    + '.vc-pin-list::-webkit-scrollbar{width:4px;height:4px}'
+    + '.vc-pin-list::-webkit-scrollbar-track{background:transparent}'
+    + '.vc-pin-list::-webkit-scrollbar-thumb{background:rgba(102,112,133,.18);border-radius:99px}'
+    + '.vc-pin-list:hover::-webkit-scrollbar-thumb{background:rgba(102,112,133,.34)}'
+    + '.vc-pin-group{padding:6px 12px 3px;font-size:10.5px;font-weight:600;color:#98a1b0;'
+    + 'border-top:1px solid #eceef2;margin-top:2px;background:#fafbfd}'
+    + '.vc-pin-item.dim{color:#8a93a3}'
     + '.vc-list{overflow:auto;padding:8px 10px 12px}'
     + '.vc-row{display:flex;gap:9px;padding:8px;border-radius:10px}'
     + '.vc-row:hover{background:#f6f8fb}'
