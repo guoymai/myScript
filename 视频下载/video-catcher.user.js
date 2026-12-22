@@ -2,8 +2,8 @@
 // @name         视频嗅探 · 网页视频下载器（可选分辨率）
 // @name:en      Video Catcher · Page Video Downloader
 // @namespace    dumate.video-catcher
-// @version      1.0.0
-// @description  嗅探当前页面上的视频：读取 <video>、拦截已加载的 mp4/m3u8 请求，解析 HLS 主播放列表的分辨率档位，按你选定的分辨率下载成单个文件；对 x.com（X）的 video.twimg.com 直连 mp4 与「音轨分离」形态做了专门适配。
+// @version      1.1.0
+// @description  嗅探当前页面上的视频：读取 <video>、拦截已加载的 mp4/m3u8 请求，解析 HLS 主播放列表的分辨率档位，按你选定的分辨率下载成单个文件；对 x.com（X）做了专门适配：优先抓取「音视频合一」的 mp4 直链，音轨分离源在下载视频后自动附带音频轨，不再下载出无声视频。
 // @author       DuMate
 // @license      MIT
 // @match        *://*/*
@@ -24,7 +24,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.0.0';
+  var VERSION = '1.1.0';
 
   /* ============================================================
    * 0. 常量与默认配置
@@ -67,6 +67,10 @@
   var TW_THUMB_PATH_RE = /\/(amplify_video_thumb|ext_tw_video_thumb|tweet_video_thumb)\/(\d+)\//i;
   /* 页面里能拿到作者名的选择器（x.com） */
   var TW_AUTHOR_SEL = '[data-testid="User-Name"] a[role="link"] span';
+  /* x.com 音轨分离的音频媒体列表（…/audio/…m3u8），单独识别，不当作画质档位 */
+  var TW_AUDIO_PATH_RE = /\/audio(?:\/|[^/]*\.m3u8)/i;
+  /* x.com GraphQL 接口（推文详情等）响应里带 video_info.variants 的 mp4 直链 */
+  var GRAPHQL_URL_RE = /\/i\/api\/graphql\//i;
 
   var hasGM = {
     xhr: typeof GM_xmlhttpRequest === 'function',
@@ -234,6 +238,7 @@
     var parts = [label];
     if (dims) parts.push(dims);
     if (kbps) parts.push(kbps);
+    if (v.audio) parts.push('有声');
     return parts.join(' · ');
   }
 
@@ -360,12 +365,19 @@
    * 4. 核心：按偏好选档（分辨率参数的核心规则）
    * ============================================================ */
 
+  /* 档位排序：分辨率升序；同分辨率「有声（音视频合一）」优先，再比码率 */
+  function variantCmp(a, b) {
+    var d = shortSide(a) - shortSide(b);
+    if (d) return d;
+    d = (a.audio ? 1 : 0) - (b.audio ? 1 : 0);
+    if (d) return d;
+    return (a.bandwidth || 0) - (b.bandwidth || 0);
+  }
+
   function pickVariant(variants, pref) {
     var list = (variants || []).filter(function (v) { return v && v.url; });
     if (!list.length) return null;
-    list = list.slice().sort(function (a, b) {
-      return (shortSide(a) - shortSide(b)) || ((a.bandwidth || 0) - (b.bandwidth || 0));
-    });
+    list = list.slice().sort(variantCmp);
     /* 混在档位里的纯音频流不算「画质」，选档时排除（未知信息的一律当视频） */
     var videoList = list.filter(function (v) { return v.hasVideo !== false; });
     if (videoList.length) list = videoList;
@@ -466,23 +478,40 @@
       }
     } catch (e) { /* ignore */ }
 
-    /* 6.2 钩住 fetch：视频站点多数用 fetch/XHR 取 m3u8 */
+    /* 6.2 钩住 fetch：视频站点多数用 fetch/XHR 取 m3u8；
+     * x.com 的 GraphQL 响应额外读一遍正文，抓「音视频合一」的 mp4 直链 */
     try {
       var origFetch = W.fetch;
       if (typeof origFetch === 'function' && !origFetch.__vcHooked) {
         var wrapped = function (input) {
+          var abs = '';
           try {
             var u = (typeof input === 'string') ? input : (input && input.url);
-            if (u) Net.add(resolveUrl(u), 'fetch');
+            if (u) {
+              abs = resolveUrl(u);
+              Net.add(abs, 'fetch');
+            }
           } catch (e) { /* ignore */ }
-          return origFetch.apply(this, arguments);
+          var p = origFetch.apply(this, arguments);
+          try {
+            if (abs && looksTwGraphql(abs)) {
+              p.then(function (r) {
+                try {
+                  if (r && typeof r.clone === 'function') {
+                    r.clone().text().then(ingestGraphqlText, noop).catch(noop);
+                  }
+                } catch (e) { /* ignore */ }
+              }).catch(noop);
+            }
+          } catch (e) { /* ignore */ }
+          return p;
         };
         wrapped.__vcHooked = true;
         W.fetch = wrapped;
       }
     } catch (e) { /* ignore */ }
 
-    /* 6.3 钩住 XMLHttpRequest.open */
+    /* 6.3 钩住 XMLHttpRequest.open / send */
     try {
       var X = W.XMLHttpRequest;
       if (X && X.prototype && !X.prototype.open.__vcHooked) {
@@ -494,7 +523,84 @@
         newOpen.__vcHooked = true;
         X.prototype.open = newOpen;
       }
+      if (X && X.prototype && X.prototype.send && !X.prototype.send.__vcHooked) {
+        var origSend = X.prototype.send;
+        var newSend = function () {
+          var x = this;
+          try {
+            x.addEventListener('load', function () {
+              try {
+                var u2 = x.responseURL || '';
+                if (u2 && looksTwGraphql(u2) && (!x.responseType || x.responseType === 'text' || x.responseType === 'json')) {
+                  var txt = x.responseType === 'json'
+                    ? (x.response ? JSON.stringify(x.response) : '')
+                    : x.responseText;
+                  ingestGraphqlText(txt);
+                }
+              } catch (e) { /* ignore */ }
+            });
+          } catch (e) { /* ignore */ }
+          return origSend.apply(this, arguments);
+        };
+        newSend.__vcHooked = true;
+        X.prototype.send = newSend;
+      }
     } catch (e) { /* ignore */ }
+  }
+
+  /* ============================================================
+   * 6.5 x.com GraphQL 响应：提取「音视频合一」的 mp4 直链
+   * x.com 网页播放器走 HLS 音轨分离流（variant 只有视频分片，直接下载无声）；
+   * 推文接口响应里另有带音频的 mp4 直链（video_info.variants），
+   * 在这里捕获并并入同一组，选档时优先使用。
+   * ============================================================ */
+
+  function looksTwGraphql(url) {
+    try {
+      if (!TW_HOST_RE.test(hostOf(location.href))) return false;
+    } catch (e) { return false; }
+    return GRAPHQL_URL_RE.test(url || '');
+  }
+
+  function ingestGraphqlText(text) {
+    if (!text || typeof text !== 'string' || text.length > 8000000) return;
+    if (text.indexOf('video_info') < 0) return;
+    var data;
+    try { data = JSON.parse(text); } catch (e) { return; }
+    walkVideoInfo(data, 0);
+  }
+
+  function walkVideoInfo(node, depth) {
+    if (!node || typeof node !== 'object' || depth > 26) return;
+    if (Array.isArray(node)) {
+      for (var i = 0; i < node.length; i++) walkVideoInfo(node[i], depth + 1);
+      return;
+    }
+    var vi = node.video_info || node.videoInfo;
+    if (vi && Array.isArray(vi.variants) && vi.variants.length) {
+      for (var k = 0; k < vi.variants.length; k++) {
+        var va = vi.variants[k];
+        if (!va || va.content_type !== 'video/mp4' || !va.url) continue;
+        var idm = TW_PATH_ID_RE.exec(va.url);
+        var key = (idm && TW_MEDIA_HOST_RE.test(hostOf(va.url))) ? 'tw:' + idm[2] : mediaKeyOf(va.url);
+        var group = ensureGroup(key, { url: va.url });
+        var r = resFromUrl(va.url);
+        addVariant(group, {
+          url: va.url,
+          kind: 'mp4',
+          width: r ? r.width : 0,
+          height: r ? r.height : 0,
+          bandwidth: parseInt(va.bitrate, 10) || 0,
+          audio: true,
+          from: 'api'
+        });
+        if (idm && !group.mediaId) group.mediaId = idm[2];
+      }
+      return;
+    }
+    for (var key2 in node) {
+      if (Object.prototype.hasOwnProperty.call(node, key2)) walkVideoInfo(node[key2], depth + 1);
+    }
   }
 
   /* ============================================================
@@ -547,6 +653,9 @@
         variants: [],
         variantUrls: Object.create(null),
         parsedMaster: false,
+        audioGroups: [],
+        audioUrl: '',
+        hasMuxed: false,
         note: ''
       };
       var m = TW_PATH_ID_RE.exec(seed.url || '');
@@ -554,6 +663,14 @@
       State.order.push(key);
     }
     return g;
+  }
+
+  /* 标记该组有「音视频合一」直链：选档优先它，并撤销「音轨独立」提示 */
+  function markMuxed(group) {
+    if (!group || group.hasMuxed) return;
+    group.hasMuxed = true;
+    if (group.note && group.note.indexOf('音轨独立') >= 0) group.note = '';
+    renderSoon();
   }
 
   function addVariant(group, v) {
@@ -565,6 +682,7 @@
       if (!old.width && v.width) { old.width = v.width; old.height = v.height; }
       if (!old.bandwidth && v.bandwidth) { old.bandwidth = v.bandwidth; }
       if (old.hasVideo === undefined && v.hasVideo !== undefined) old.hasVideo = v.hasVideo;
+      if (!old.audio && v.audio) { old.audio = true; markMuxed(group); }
       return;
     }
     var item = {
@@ -574,9 +692,11 @@
       height: v.height || 0,
       bandwidth: v.bandwidth || 0,
       hasVideo: v.hasVideo,
+      audio: !!v.audio,
       audioGroup: v.audioGroup || '',
       from: v.from || 'net'
     };
+    if (item.audio) markMuxed(group);
     if (!item.width) {
       var r = resFromUrl(clean);
       if (r) { item.width = r.width; item.height = r.height; }
@@ -646,6 +766,11 @@
     var kind = classifyUrl(clean);
 
     if (kind === 'hls') {
+      /* x.com 的音频媒体列表（…/audio/…）：只记为音频源，不当作画质档位 */
+      if (TW_MEDIA_HOST_RE.test(hostOf(clean)) && TW_AUDIO_PATH_RE.test(clean)) {
+        if (!group.audioUrl) { group.audioUrl = clean; renderSoon(); }
+        return;
+      }
       addVariant(group, { url: clean, kind: 'hls' });
       if (State.settings && State.settings.autoHls) parseMaster(group, clean);
     } else {
@@ -784,9 +909,13 @@
             from: 'hls'
           });
         }
-        if (res.audioGroups.length && !res.variants.some(function (x) { return /mp4a|aac/i.test(x.codecs || ''); })) {
-          group.note = '该流音轨独立，若成片无声需另取音频（可复制音频链接用 ffmpeg 合并）';
+        if (res.audioGroups.length) {
+          /* 声明了 AUDIO 组即音轨独立（x.com 的档位 CODECS 虽写着 mp4a，variant 实际只有视频分片）。
+           * 下载视频后由 maybeSaveAudioSidecar 自动附带音频轨，不再只给提示。 */
           group.audioGroups = res.audioGroups;
+          if (!group.hasMuxed) {
+            group.note = '该源音轨独立：下载视频时会自动附带音频轨（.audio.m4a）';
+          }
         }
         renderSoon();
       } else if (res.isMedia) {
@@ -947,6 +1076,62 @@
   }
 
   /* ============================================================
+   * 10.4b 音轨附带：x.com 分离流保存视频后自动补一份音频（m4a）
+   * ============================================================ */
+
+  /* 分离流的音频源：EXT-X-MEDIA 声明的（DEFAULT 优先）→ 嗅探到的 /audio/ 媒体列表 */
+  function audioSourceOf(group) {
+    if (!group) return '';
+    var ags = group.audioGroups || [];
+    var i, best = '';
+    for (i = 0; i < ags.length; i++) {
+      var au = ags[i].url ? ags[i].url.split('#')[0] : '';
+      if (au && /\.m3u8(?:$|[?#])/i.test(au)) {
+        if (ags[i].def) return au;
+        if (!best) best = au;
+      }
+    }
+    if (best) return best;
+    return group.audioUrl ? group.audioUrl.split('#')[0] : '';
+  }
+
+  function writeClipboard(text) {
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(noop, function () { fallbackCopy(text, noop); });
+        return;
+      }
+    } catch (e) { /* ignore */ }
+    fallbackCopy(text, noop);
+  }
+
+  /* 视频保存成功后调用：音轨独立的源自动下载音频轨并另存成 .audio.m4a，
+   * 并把 ffmpeg 合并命令复制到剪贴板；直链 mp4（audio 标记）自带声音，直接跳过。 */
+  function maybeSaveAudioSidecar(group, variant, videoName) {
+    try {
+      if (!group || typeof group.key !== 'string' || group.key.indexOf('tw:') !== 0) return;
+      if (!variant || variant.kind === 'mp4' || variant.audio) return;
+      var audioUrl = audioSourceOf(group);
+      if (!audioUrl) return;
+      var audioName = videoName.replace(/\.[a-z0-9]+$/i, '') + '.audio.m4a';
+      toast('音轨独立：正在另外保存音频轨…', 3600);
+      downloadHlsMedia(audioUrl, null).then(function (a) {
+        try {
+          saveBlob(a.data, audioName, 'audio/mp4');
+          var base = videoName.replace(/\.[a-z0-9]+$/i, '');
+          var cmd = 'ffmpeg -i "' + videoName + '" -i "' + audioName + '" -c copy "' + base + '.muxed.mp4"';
+          writeClipboard(cmd);
+          toast('音轨独立：音频已另存（' + audioName + '），ffmpeg 合并命令已复制到剪贴板', 7200);
+        } catch (e) {
+          toast('音频轨保存失败：这条视频没有声音，稍后可重试', 5200);
+        }
+      }).catch(function () {
+        toast('音频轨保存失败：这条视频的 mp4 本身没有声音', 5200);
+      });
+    } catch (e) { /* ignore */ }
+  }
+
+  /* ============================================================
    * 10.5 下载队列：按序 / 并行
    * ============================================================ */
 
@@ -1045,6 +1230,7 @@
         self.done++;
         self.running--;
         self.pump();
+        maybeSaveAudioSidecar(task.group, task.variant, name);
       }).catch(function (e) {
         task.status = 'failed';
         task.error = (e && e.message) ? e.message : '未知错误';
@@ -1347,9 +1533,7 @@
 
       var list = group.variants.filter(function (v) { return v.hasVideo !== false; });
       if (!list.length) list = group.variants.slice();
-      list.sort(function (a, b) {
-        return (shortSide(a) - shortSide(b)) || ((a.bandwidth || 0) - (b.bandwidth || 0));
-      });
+      list.sort(variantCmp);
       var pref = pickVariant(list, State.settings.pref);
       for (var i = 0; i < Math.min(list.length, 5); i++) {
         (function (v) {
@@ -1430,16 +1614,21 @@
     + '.vc-parallel,.vc-pages{border:1px solid #dfe3ea;border-radius:8px;padding:3px 4px;font-size:11.5px;background:#fff;color:#2c333d}'
     + '.vc-queue{display:flex;justify-content:space-between;gap:8px;padding:5px 12px;background:#fff;border-bottom:1px solid #eceef2;font-size:11px;color:#8a929e}'
     + '.vc-pager-note{color:#3b5bdb}'
-    + '.vc-pin{position:absolute;display:none;align-items:center;gap:6px;border:1px solid rgba(255,255,255,.2);'
-    + 'border-radius:999px;padding:7px 12px 7px 10px;white-space:nowrap;'
-    + 'background:linear-gradient(135deg,#5b8def,#8b6ef2);color:#fff;font-size:12px;font-weight:600;'
-    + 'cursor:pointer;box-sizing:border-box;line-height:1;'
-    + 'backdrop-filter:blur(8px);box-shadow:0 6px 18px rgba(91,141,239,.4);'
-    + 'transition:transform .16s cubic-bezier(.2,.8,.3,1),box-shadow .16s,filter .16s}'
+    + '.vc-pin{position:absolute;display:none;flex-direction:row!important;align-items:center!important;gap:6px!important;'
+    + 'border:1px solid rgba(255,255,255,.2)!important;border-radius:999px!important;'
+    + 'padding:7px 12px 7px 10px!important;white-space:nowrap!important;'
+    + 'background:linear-gradient(135deg,#5b8def,#8b6ef2)!important;color:#fff!important;'
+    + 'font-size:12px!important;font-weight:600!important;line-height:1!important;'
+    + 'width:max-content!important;height:auto!important;min-width:0!important;box-sizing:border-box!important;'
+    + 'letter-spacing:normal!important;word-break:normal!important;overflow-wrap:normal!important;'
+    + 'writing-mode:horizontal-tb!important;text-orientation:mixed!important;text-shadow:none!important;'
+    + 'cursor:pointer!important;'
+    + 'backdrop-filter:blur(8px);box-shadow:0 6px 18px rgba(91,141,239,.4)!important;'
+    + 'transition:transform .16s cubic-bezier(.2,.8,.3,1),box-shadow .16s,filter .16s!important}'
     + '.vc-pin:hover{transform:translateY(-2px);box-shadow:0 10px 26px rgba(91,141,239,.55);filter:brightness(1.08)}'
     + '.vc-pin:active{transform:translateY(0)}'
-    + '.vc-pin-ico{width:14px;height:14px;flex:0 0 auto;stroke:#fff}'
-    + '.vc-pin-label{display:inline-block;white-space:nowrap}'
+    + '.vc-pin-ico{display:block!important;width:14px!important;height:14px!important;flex:0 0 auto!important;margin:0!important;stroke:#fff!important}'
+    + '.vc-pin-label{display:inline!important;white-space:nowrap!important;flex:0 0 auto!important;margin:0!important;padding:0!important;line-height:1!important;font-size:12px!important}'
     + '.vc-pin-pop{position:absolute;width:224px;background:#fff;color:#1f2328;border:1px solid rgba(255,255,255,.12);'
     + 'border-radius:14px;box-sizing:border-box;box-shadow:0 16px 40px rgba(0,0,0,.34);'
     + 'overflow:hidden;font-size:12px;animation:vc-pin-in .16s cubic-bezier(.2,.8,.3,1)}'
