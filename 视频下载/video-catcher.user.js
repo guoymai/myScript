@@ -2,7 +2,7 @@
 // @name         视频嗅探 · 网页视频下载器（可选分辨率）
 // @name:en      Video Catcher · Page Video Downloader
 // @namespace    dumate.video-catcher
-// @version      2.2.2
+// @version      2.2.3
 // @description  嗅探当前页面上的视频：读取 <video>、拦截已加载的 mp4/m3u8 请求，解析 HLS 主播放列表的分辨率档位，按你选定的分辨率下载成单个文件；对 x.com（X）做了专门适配：优先抓取「音视频合一」的 mp4 直链，音轨分离源在下载视频后自动附带音频轨，不再下载出无声视频；下载图标直接嵌入播放器控制栏按钮排（与全屏/分享并排，X 改版自动回退为悬浮按钮）；每 24 小时自动检查新版本，发现新版会在面板提示并可一键安装。
 // @author       DuMate
 // @license      MIT
@@ -27,7 +27,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '2.2.2';
+  var VERSION = '2.2.3';
 
   /* ============================================================
    * 0. 常量与默认配置
@@ -412,34 +412,52 @@
    * 5. 核心：文件命名
    * ============================================================ */
 
+  /* 文件名宽松清理：去掉文件系统非法字符，保留空格与中文
+   （命名形如「ktv 美女@joohyun520.mp4」，空格是内容的一部分） */
+  function sanitizeNameLoose(s) {
+    s = String(s || '').replace(/[\\/:*?"<>|#]+/g, ' ');
+    s = s.replace(/\s+/g, ' ').trim();
+    s = s.replace(/^[.\s]+|[.\s]+$/g, '');
+    if (s.length > 80) s = s.slice(0, 80).trim();
+    return s;
+  }
+
   function buildFileName(info) {
     info = info || {};
     var ext = info.ext || 'mp4';
+    var author = info.author ? String(info.author).replace(/^@/, '') : '';
+
+    if (author) {
+      /* 用户偏好命名：推文内容开头 + @作者，如「ktv 美女@joohyun520.mp4」 */
+      var text = '';
+      if (info.title) {
+        text = String(info.title)
+          .replace(/https?:\/\/\S+/g, '')      /* 推文里的链接剔除 */
+          .replace(/\s+/g, ' ')
+          .trim();
+        if (text.length > 30) text = text.slice(0, 30).trim();
+      }
+      var name = text ? text + '@' + author : '@' + author;
+      if (info.seq) name += '_' + String(info.seq);
+      name = sanitizeNameLoose(name);
+      return /\.[a-z0-9]+$/i.test(name) ? name : (name + '.' + ext);
+    }
+
+    /* 非 X 或信息不全：回退站点_媒体ID_画质 */
+    var site = info.site || (hostOf(info.url) || 'video');
+    site = site.replace(/^www\./i, '');
+    var head = site.split('.')[0] || site;
     var resPart = '';
     if (info.width || info.height) {
       resPart = Math.min(info.width || info.height, info.height || info.width) + 'p';
     }
-    var idPart = info.tweetId || info.mediaId || '';
-    var author = info.author ? String(info.author).replace(/^@/, '') : '';
-
-    var bits;
-    if (author) {
-      /* X 推文视频：@作者_推文ID_画质（_序号）——用获取到的真实信息命名 */
-      bits = ['@' + author];
-      if (idPart) bits.push(idPart);
-      if (resPart) bits.push(resPart);
-    } else {
-      /* 非 X 或信息不全：回退站点_媒体ID_画质 */
-      var site = info.site || (hostOf(info.url) || 'video');
-      site = site.replace(/^www\./i, '');
-      var head = site.split('.')[0] || site;
-      bits = [head];
-      if (idPart) bits.push(idPart);
-      if (resPart) bits.push(resPart);
-    }
+    var idPart = info.mediaId || '';
+    var bits = [sanitizeName(head)];
+    if (idPart) bits.push(idPart);
+    if (resPart) bits.push(resPart);
     if (info.seq) bits.push(String(info.seq));
-    var name = sanitizeName(bits.join('_'));
-    return /\.[a-z0-9]+$/i.test(name) ? name : (name + '.' + ext);
+    var name2 = sanitizeName(bits.join('_'));
+    return /\.[a-z0-9]+$/i.test(name2) ? name2 : (name2 + '.' + ext);
   }
 
   /* ============================================================
@@ -1292,7 +1310,7 @@
           site: task.group.site,
           url: task.variant.url,
           mediaId: task.group.mediaId,
-          tweetId: task.group.tweetId,
+          title: task.group.snippet,
           width: task.variant.width || out.width,
           height: task.variant.height || out.height,
           ext: out.ext,

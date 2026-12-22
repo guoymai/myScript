@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>视频嗅探 · 网页视频下载器 v2.2.2</title>
+<title>视频嗅探 · 网页视频下载器 v2.2.3</title>
 <style>
   :root{
     --bg:#070910; --card:#12161f; --card2:#0e121a; --line:rgba(255,255,255,.08);
@@ -153,7 +153,7 @@
           <rect x="2.5" y="5" width="19" height="14" rx="3"/><path d="M10 9.5l5 2.5-5 2.5z"/>
         </svg>
       </div>
-      <h1>视频嗅探 · 网页视频下载器 <span class="ver">v2.2.2</span></h1>
+      <h1>视频嗅探 · 网页视频下载器 <span class="ver">v2.2.3</span></h1>
     </div>
     <p class="tag">嗅探当前页面上的视频，按你选定的分辨率下载成一个文件。对 x.com 做了专门适配。</p>
     <div class="meta-row">
@@ -163,7 +163,7 @@
       <span class="chip">视频旁一键下载</span>
       <span class="chip">按序 / 并行队列</span>
       <span class="chip">自动翻页（可限页数）</span>
-      <span class="chip">单文件 133 KB · 零依赖</span>
+      <span class="chip">单文件 134 KB · 零依赖</span>
     </div>
     <div class="actions">
       <button id="btnInstall" class="btn primary" type="button">
@@ -366,7 +366,7 @@
     </details>
     <details>
       <summary>下载的文件是怎么命名的？</summary>
-      <p>X 视频优先用推文信息命名：<code class="inline">@作者_推文ID_画质.mp4</code>（如 <code class="inline">@nasa_1732456789012345_720p.mp4</code>）。作者取推文卡片的 handle（时间戳链接解析，弹窗场景回退地址栏），同一视频重复下载会追加序号区分。信息不全时回退 <code class="inline">站点_媒体ID_画质</code> 格式。</p>
+      <p>X 视频用<b>推文内容 + 作者</b>命名：<code class="inline">推文内容开头@作者.mp4</code>——例如推文「ktv美女」会保存为 <code class="inline">ktv美女@joohyun520.mp4</code>（文本取推文前 30 字并自动剔除链接，文件名里的空格保留）。同一视频重复下载追加序号；作者与推文内容取自视频所在推文卡片（弹窗播放回退地址栏解析）。信息不全时回退站点_媒体ID 格式。</p>
     </details>
     <details>
       <summary>点进别的页面后，列表会跟着变吗？</summary>
@@ -418,7 +418,7 @@
   </section>
 
   <footer>
-    单文件脚本 <code>video-catcher.user.js</code> · v2.2.2 · MIT · 133 KB ·
+    单文件脚本 <code>video-catcher.user.js</code> · v2.2.3 · MIT · 134 KB ·
     本页与脚本放在同一目录时，「安装脚本」会交给脚本管理器完成安装；单独拷走本页也能复制或下载脚本。
   </footer>
 </div>
@@ -445,7 +445,7 @@
 // @name         视频嗅探 · 网页视频下载器（可选分辨率）
 // @name:en      Video Catcher · Page Video Downloader
 // @namespace    dumate.video-catcher
-// @version      2.2.2
+// @version      2.2.3
 // @description  嗅探当前页面上的视频：读取 <video>、拦截已加载的 mp4/m3u8 请求，解析 HLS 主播放列表的分辨率档位，按你选定的分辨率下载成单个文件；对 x.com（X）做了专门适配：优先抓取「音视频合一」的 mp4 直链，音轨分离源在下载视频后自动附带音频轨，不再下载出无声视频；下载图标直接嵌入播放器控制栏按钮排（与全屏/分享并排，X 改版自动回退为悬浮按钮）；每 24 小时自动检查新版本，发现新版会在面板提示并可一键安装。
 // @author       DuMate
 // @license      MIT
@@ -470,7 +470,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '2.2.2';
+  var VERSION = '2.2.3';
 
   /* ============================================================
    * 0. 常量与默认配置
@@ -855,34 +855,52 @@
    * 5. 核心：文件命名
    * ============================================================ */
 
+  /* 文件名宽松清理：去掉文件系统非法字符，保留空格与中文
+   （命名形如「ktv 美女@joohyun520.mp4」，空格是内容的一部分） */
+  function sanitizeNameLoose(s) {
+    s = String(s || '').replace(/[\\/:*?"<>|#]+/g, ' ');
+    s = s.replace(/\s+/g, ' ').trim();
+    s = s.replace(/^[.\s]+|[.\s]+$/g, '');
+    if (s.length > 80) s = s.slice(0, 80).trim();
+    return s;
+  }
+
   function buildFileName(info) {
     info = info || {};
     var ext = info.ext || 'mp4';
+    var author = info.author ? String(info.author).replace(/^@/, '') : '';
+
+    if (author) {
+      /* 用户偏好命名：推文内容开头 + @作者，如「ktv 美女@joohyun520.mp4」 */
+      var text = '';
+      if (info.title) {
+        text = String(info.title)
+          .replace(/https?:\/\/\S+/g, '')      /* 推文里的链接剔除 */
+          .replace(/\s+/g, ' ')
+          .trim();
+        if (text.length > 30) text = text.slice(0, 30).trim();
+      }
+      var name = text ? text + '@' + author : '@' + author;
+      if (info.seq) name += '_' + String(info.seq);
+      name = sanitizeNameLoose(name);
+      return /\.[a-z0-9]+$/i.test(name) ? name : (name + '.' + ext);
+    }
+
+    /* 非 X 或信息不全：回退站点_媒体ID_画质 */
+    var site = info.site || (hostOf(info.url) || 'video');
+    site = site.replace(/^www\./i, '');
+    var head = site.split('.')[0] || site;
     var resPart = '';
     if (info.width || info.height) {
       resPart = Math.min(info.width || info.height, info.height || info.width) + 'p';
     }
-    var idPart = info.tweetId || info.mediaId || '';
-    var author = info.author ? String(info.author).replace(/^@/, '') : '';
-
-    var bits;
-    if (author) {
-      /* X 推文视频：@作者_推文ID_画质（_序号）——用获取到的真实信息命名 */
-      bits = ['@' + author];
-      if (idPart) bits.push(idPart);
-      if (resPart) bits.push(resPart);
-    } else {
-      /* 非 X 或信息不全：回退站点_媒体ID_画质 */
-      var site = info.site || (hostOf(info.url) || 'video');
-      site = site.replace(/^www\./i, '');
-      var head = site.split('.')[0] || site;
-      bits = [head];
-      if (idPart) bits.push(idPart);
-      if (resPart) bits.push(resPart);
-    }
+    var idPart = info.mediaId || '';
+    var bits = [sanitizeName(head)];
+    if (idPart) bits.push(idPart);
+    if (resPart) bits.push(resPart);
     if (info.seq) bits.push(String(info.seq));
-    var name = sanitizeName(bits.join('_'));
-    return /\.[a-z0-9]+$/i.test(name) ? name : (name + '.' + ext);
+    var name2 = sanitizeName(bits.join('_'));
+    return /\.[a-z0-9]+$/i.test(name2) ? name2 : (name2 + '.' + ext);
   }
 
   /* ============================================================
@@ -1735,7 +1753,7 @@
           site: task.group.site,
           url: task.variant.url,
           mediaId: task.group.mediaId,
-          tweetId: task.group.tweetId,
+          title: task.group.snippet,
           width: task.variant.width || out.width,
           height: task.variant.height || out.height,
           ext: out.ext,
