@@ -34,9 +34,11 @@
   `preview.png` 即生成卡片，不需改首页。
 - 卡片标题取 userscript 的 `@name`，描述取 `@description`，版本取 `@version`。
 - 卡片链接指向目录内的说明页，`target=_blank` 打开；封面用 `preview.png`。
+- 首页扫描排除隐藏目录、`node_modules` 与 `docs` / `doc`（规范文档目录，不是脚本）。
 
 ## 索引
 
 - 详细规范：[docs/脚本交付规范.md](docs/脚本交付规范.md)
+- HTML 设计风格：[docs/HTML设计风格规范.md](docs/HTML设计风格规范.md)
 - 安装页参考实现：[视频下载/video-catcher-install.html](视频下载/video-catcher-install.html)
 - 脚本本体参考：[视频下载/video-catcher.user.js](视频下载/video-catcher.user.js)
