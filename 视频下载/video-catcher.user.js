@@ -2,7 +2,7 @@
 // @name         视频嗅探 · 网页视频下载器（可选分辨率）
 // @name:en      Video Catcher · Page Video Downloader
 // @namespace    dumate.video-catcher
-// @version      2.1.0
+// @version      2.1.1
 // @description  嗅探当前页面上的视频：读取 <video>、拦截已加载的 mp4/m3u8 请求，解析 HLS 主播放列表的分辨率档位，按你选定的分辨率下载成单个文件；对 x.com（X）做了专门适配：优先抓取「音视频合一」的 mp4 直链，音轨分离源在下载视频后自动附带音频轨，不再下载出无声视频；下载图标直接嵌入播放器控制栏按钮排（与全屏/分享并排，X 改版自动回退为悬浮按钮）；每 24 小时自动检查新版本，发现新版会在面板提示并可一键安装。
 // @author       DuMate
 // @license      MIT
@@ -27,7 +27,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '2.1.0';
+  var VERSION = '2.1.1';
 
   /* ============================================================
    * 0. 常量与默认配置
@@ -2382,11 +2382,13 @@
       p.style.left = c.left + 'px';
       p.style.top = c.top + 'px';
     },
-    /* 回到停靠模式（跟随悬浮球） */
+    /* 回到停靠模式（跟随悬浮球）：inline 定位全部清空，
+     * 漏掉任何一个（如 top）都会残留错位，导致面板看起来「打不开」 */
     dock: function () {
       var p = State.ui.panel;
       p.style.position = '';
       p.style.left = '';
+      p.style.top = '';
       p.style.right = '';
       p.style.bottom = '';
     },
@@ -2512,7 +2514,9 @@
     if (panel.style.position === 'fixed') { PanelDrag.clampNow(); return; }
     if (!panel.classList.contains('on')) {
       panel.style.left = 'auto';
+      panel.style.top = '';
       panel.style.right = '';
+      panel.style.bottom = '';
       return;
     }
     var vw = document.documentElement.clientWidth || window.innerWidth || 1200;
