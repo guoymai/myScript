@@ -2,8 +2,8 @@
 // @name         视频嗅探 · 网页视频下载器（可选分辨率）
 // @name:en      Video Catcher · Page Video Downloader
 // @namespace    dumate.video-catcher
-// @version      1.6.0
-// @description  嗅探当前页面上的视频：读取 <video>、拦截已加载的 mp4/m3u8 请求，解析 HLS 主播放列表的分辨率档位，按你选定的分辨率下载成单个文件；对 x.com（X）做了专门适配：优先抓取「音视频合一」的 mp4 直链，音轨分离源在下载视频后自动附带音频轨，不再下载出无声视频；每 24 小时自动检查新版本，发现新版会在面板提示并可一键安装。
+// @version      1.7.0
+// @description  嗅探当前页面上的视频：读取 <video>、拦截已加载的 mp4/m3u8 请求，解析 HLS 主播放列表的分辨率档位，按你选定的分辨率下载成单个文件；对 x.com（X）做了专门适配：优先抓取「音视频合一」的 mp4 直链，音轨分离源在下载视频后自动附带音频轨，不再下载出无声视频；下载按钮可与播放器控制栏联动出现（贴在控制栏上方）；每 24 小时自动检查新版本，发现新版会在面板提示并可一键安装。
 // @author       DuMate
 // @license      MIT
 // @match        *://*/*
@@ -27,7 +27,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.6.0';
+  var VERSION = '1.7.0';
 
   /* ============================================================
    * 0. 常量与默认配置
@@ -53,7 +53,8 @@
     autoPage: false,    // 本页下载完成后自动往下翻
     maxPages: 5,        // 自动翻页最多几页
     pinVideos: true,    // 在每个视频旁边显示下载按钮
-    panelDrag: true     // 按住面板标题栏可拖动位置
+    panelDrag: true,    // 按住面板标题栏可拖动位置
+    pinFollowBar: true  // 视频旁按钮跟随播放器控制栏出现/收起
   };
 
   var PREFS = ['max', '1080', '720', '480', '360', 'min'];
@@ -170,6 +171,7 @@
     out.maxPages = Math.max(1, Math.min(50, parseInt(out.maxPages, 10) || DEFAULT_SETTINGS.maxPages));
     out.pinVideos = out.pinVideos !== false;
     out.panelDrag = out.panelDrag !== false;
+    out.pinFollowBar = out.pinFollowBar !== false;
     return out;
   }
 
@@ -1417,6 +1419,56 @@
    * 10.7 视频旁按钮：把「下载」pin 到页面里的每个视频上
    * ============================================================ */
 
+  /* 播放器控制栏锚点：找控制栏里有 aria-label 的按钮（全屏/设置/静音/画中画等），
+   * 其可见性即控制栏「激活」状态；X 用 data-testid="videoPlayer" 圈定搜索范围 */
+  var CTRL_HINTS = ['全屏', '全萤幕', 'full screen', 'fullscreen', 'expand',
+    '画中画', 'picture-in-picture', 'picture in picture', '设置', 'settings', '静音', 'mute'];
+
+  function findCtrlAnchor(video) {
+    if (video.__vcCtrlAnchor && document.contains(video.__vcCtrlAnchor)) return video.__vcCtrlAnchor;
+    var scope = null;
+    try { scope = video.closest('[data-testid="videoPlayer"], [data-testid="videoComponent"]'); } catch (e) { scope = null; }
+    if (!scope) scope = video.parentElement;
+    if (!scope) return null;
+    var btns;
+    try { btns = scope.querySelectorAll('button[aria-label]'); } catch (e) { btns = []; }
+    for (var i = 0; i < btns.length; i++) {
+      var label = '';
+      try { label = (btns[i].getAttribute('aria-label') || '').toLowerCase(); } catch (e) { label = ''; }
+      if (!label) continue;
+      for (var j = 0; j < CTRL_HINTS.length; j++) {
+        if (label.indexOf(CTRL_HINTS[j]) >= 0) { video.__vcCtrlAnchor = btns[i]; return btns[i]; }
+      }
+    }
+    return null;
+  }
+
+  /* 锚点元素的「有效可见度」：opacity 不继承，控制栏容器淡出时子按钮
+   * 的 computed opacity 仍是 1，必须沿祖先链累乘 */
+  function effectiveOpacity(el) {
+    var op = 1, n = el, depth = 0;
+    while (n && n.nodeType === 1 && depth < 14) {
+      var o = 1;
+      try { o = parseFloat(getComputedStyle(n).opacity); } catch (e) { o = 1; }
+      if (!isNaN(o)) op *= o;
+      if (op <= 0.08) return op;
+      n = n.parentElement;
+      depth++;
+    }
+    return op;
+  }
+
+  /* 控制栏是否激活：锚点按钮可见（有效 opacity / 尺寸）即视为激活；
+   * 返回 null = 页面上找不到锚点（调用方回退为悬浮显示逻辑） */
+  function ctrlState(video) {
+    var a = findCtrlAnchor(video);
+    if (!a) return null;
+    var r = null;
+    try { r = a.getBoundingClientRect(); } catch (e) { r = null; }
+    var active = effectiveOpacity(a) > 0.08 && r && r.width > 0 && r.height > 0;
+    return { active: active, rect: r };
+  }
+
   var Pins = {
     root: null,
     items: [],
@@ -1487,6 +1539,7 @@
     layout: function () {
       var vh = window.innerHeight || 800;
       var vw = window.innerWidth || 1000;
+      var follow = !!(State.settings && State.settings.pinFollowBar !== false);
       for (var i = 0; i < this.items.length; i++) {
         var it = this.items[i];
         var r = null;
@@ -1496,9 +1549,35 @@
           continue;
         }
         it.btn.style.display = 'inline-flex';
-        /* 距视频右/上边缘各 10px；按钮宽度实测，避免字体渲染差异 */
+
         var bw = it.btn.offsetWidth || 78;
-        it.btn.style.left = Math.max(10, Math.min(r.right - bw - 10, vw - bw - 14)) + 'px';
+        var bh = it.btn.offsetHeight || 30;
+        var ctrl = follow ? ctrlState(it.video) : null;
+
+        if (ctrl) {
+          /* 跟随控制栏：控制栏激活时亮起并贴在其上方右侧，收起时按钮跟着收 */
+          if (ctrl.active) {
+            if (!it.btn.classList.contains('on')) {
+              it.btn.classList.add('on');
+              if (this.hoverVideo !== it.video) this.hoverVideo = it.video;
+            }
+            var barR = ctrl.rect;
+            it.btn.style.left = Math.max(6, Math.min(r.right - bw - 12, vw - bw - 14)) + 'px';
+            it.btn.style.top = Math.max(6, Math.round(barR.top) - bh - 8) + 'px';
+          } else {
+            /* 控制栏已收起：鼠标恰在按钮/菜单上、或菜单开着时保持，否则跟随收起 */
+            var keep = this.underCursor() || (this.pop && this.popVideo === it.video);
+            if (!keep) {
+              it.btn.classList.remove('on');
+              if (this.hoverVideo === it.video) this.hoverVideo = null;
+            }
+          }
+          continue;
+        }
+
+        /* 无控制栏锚点：悬浮视频显示，距视频右/上边缘各 10px */
+        var bw2 = it.btn.offsetWidth || 78;
+        it.btn.style.left = Math.max(10, Math.min(r.right - bw2 - 10, vw - bw2 - 14)) + 'px';
         it.btn.style.top = Math.max(10, r.top + 10) + 'px';
       }
     },
@@ -1652,6 +1731,12 @@
       this.hideTimer = setTimeout(function () {
         if (self.pop && self.popVideo === video) return; /* 档位菜单开着，保持显示 */
         if (self.underCursor()) return; /* 鼠标停在按钮/菜单上，保持显示 */
+        /* 跟随模式：控制栏仍在激活状态（如鼠标在播放器容器内），保持显示 */
+        if (State.settings && State.settings.pinFollowBar !== false) {
+          var st = null;
+          try { st = ctrlState(video); } catch (e) { st = null; }
+          if (st && st.active) return;
+        }
         self.hideAll();
       }, 200);
     },
@@ -2017,6 +2102,21 @@
     dragWrap.appendChild(el('span', '', '标题栏拖拽'));
     settings.appendChild(dragWrap);
 
+    /* 跟随控制栏：按钮与播放器控制栏一起出现/收起，贴在控制栏上方 */
+    var followWrap = el('label', 'vc-toggle');
+    var followToggle = el('input');
+    followToggle.type = 'checkbox';
+    followToggle.title = '下载按钮跟随播放器控制栏一起出现、一起收起，并贴在控制栏上方；关闭则改为悬浮视频时显示';
+    followToggle.addEventListener('change', function () {
+      State.settings.pinFollowBar = followToggle.checked;
+      Store.set(STORE_KEY.settings, State.settings);
+      Pins.layout();
+      toast('下载按钮：' + (followToggle.checked ? '跟随控制栏' : '悬浮视频显示'));
+    });
+    followWrap.appendChild(followToggle);
+    followWrap.appendChild(el('span', '', '跟随控制栏'));
+    settings.appendChild(followWrap);
+
     var pagesSel = el('select', 'vc-pages');
     [3, 5, 10, 20].forEach(function (n) {
       var opt = el('option', '', '最多 ' + n + ' 页');
@@ -2060,7 +2160,7 @@
       head: head, detachBtn: detachBtn, updBadge: updBadge,
       prefSel: prefSel, blockBtn: blockBtn, toast: toastEl,
       btnAll: btnAll, modeBtns: modeBtns, parallelSel: parallelSel,
-      autoToggle: autoToggle, pagesSel: pagesSel, pinToggle: pinToggle, dragToggle: dragToggle,
+      autoToggle: autoToggle, pagesSel: pagesSel, pinToggle: pinToggle, dragToggle: dragToggle, followToggle: followToggle,
       queueText: queueText, pagerNote: pagerNote,
       rows: Object.create(null)
     };
@@ -2583,6 +2683,7 @@
     if (State.ui.autoToggle) State.ui.autoToggle.checked = !!State.settings.autoPage;
     if (State.ui.pinToggle) State.ui.pinToggle.checked = State.settings.pinVideos !== false;
     if (State.ui.dragToggle) State.ui.dragToggle.checked = State.settings.panelDrag !== false;
+    if (State.ui.followToggle) State.ui.followToggle.checked = State.settings.pinFollowBar !== false;
     if (State.ui.pagesSel) {
       State.ui.pagesSel.value = String(State.settings.maxPages);
       State.ui.pagesSel.disabled = !State.settings.autoPage;
