@@ -2,7 +2,7 @@
 // @name         视频嗅探 · 网页视频下载器（可选分辨率）
 // @name:en      Video Catcher · Page Video Downloader
 // @namespace    dumate.video-catcher
-// @version      1.3.0
+// @version      1.4.0
 // @description  嗅探当前页面上的视频：读取 <video>、拦截已加载的 mp4/m3u8 请求，解析 HLS 主播放列表的分辨率档位，按你选定的分辨率下载成单个文件；对 x.com（X）做了专门适配：优先抓取「音视频合一」的 mp4 直链，音轨分离源在下载视频后自动附带音频轨，不再下载出无声视频；每 24 小时自动检查新版本，发现新版会在面板提示并可一键安装。
 // @author       DuMate
 // @license      MIT
@@ -27,7 +27,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.3.0';
+  var VERSION = '1.4.0';
 
   /* ============================================================
    * 0. 常量与默认配置
@@ -1420,6 +1420,9 @@
     items: [],
     pop: null,
     timer: 0,
+    hoverVideo: null,
+    popVideo: null,
+    hideTimer: 0,
 
     ensureRoot: function () {
       if (this.root && document.contains(this.root)) return this.root;
@@ -1459,6 +1462,12 @@
         ev.stopPropagation();
         self.openPop(video, group, btn);
       });
+      /* 悬停显示：鼠标进入视频才亮出按钮（tap 也会触发 mouseenter，触屏同样可用） */
+      if (!video.__vcHover) {
+        video.__vcHover = true;
+        video.addEventListener('mouseenter', function () { self.showFor(video); });
+        video.addEventListener('mouseleave', function () { self.scheduleHide(video); });
+      }
       this.ensureRoot().appendChild(btn);
       this.items.push({ video: video, group: group, btn: btn });
       this.layout();
@@ -1467,6 +1476,7 @@
     detach: function (item) {
       if (!item) return;
       if (item.btn && item.btn.parentNode) item.btn.parentNode.removeChild(item.btn);
+      if (this.hoverVideo === item.video) this.hideAll();
       this.closePop();
     },
 
@@ -1482,8 +1492,10 @@
           continue;
         }
         it.btn.style.display = 'inline-flex';
-        it.btn.style.left = Math.max(6, Math.min(r.right - 76, vw - 80)) + 'px';
-        it.btn.style.top = Math.max(6, r.top + 8) + 'px';
+        /* 距视频右/上边缘各 10px；按钮宽度实测，避免字体渲染差异 */
+        var bw = it.btn.offsetWidth || 78;
+        it.btn.style.left = Math.max(10, Math.min(r.right - bw - 10, vw - bw - 14)) + 'px';
+        it.btn.style.top = Math.max(10, r.top + 10) + 'px';
       }
     },
 
@@ -1534,6 +1546,8 @@
     openPop: function (video, group, btn) {
       var self = this;
       this.closePop();
+      this.popVideo = video; /* 菜单打开期间，对应按钮保持可见 */
+      this.showFor(video);    /* 即便鼠标已移开视频，按钮也保持点亮 */
       var pop = el('div', 'vc-pin-pop');
       pop.setAttribute('data-vc-pin-pop', '');
       var head = el('div', 'vc-pin-head');
@@ -1586,6 +1600,53 @@
     closePop: function () {
       if (this.pop && this.pop.parentNode) this.pop.parentNode.removeChild(this.pop);
       this.pop = null;
+      this.popVideo = null;
+      /* 菜单关闭后回到悬停逻辑：鼠标还留在视频上就保持显示 */
+      var v = this.hoverVideo;
+      this.hideAll();
+      if (v) this.showFor(v);
+    },
+
+    /* 悬停显示：进入视频亮出按钮，离开 200ms 后隐藏（移到按钮/菜单上则保留） */
+    showFor: function (video) {
+      clearTimeout(this.hideTimer);
+      this.hoverVideo = video;
+      for (var i = 0; i < this.items.length; i++) {
+        var it = this.items[i];
+        if (it.video === video) {
+          this.layout(); /* 显示前刷一次位置，防止滚动后错位 */
+          it.btn.classList.add('on');
+        } else {
+          it.btn.classList.remove('on');
+        }
+      }
+    },
+
+    scheduleHide: function (video) {
+      var self = this;
+      if (this.hoverVideo !== video) return;
+      clearTimeout(this.hideTimer);
+      this.hideTimer = setTimeout(function () {
+        if (self.pop && self.popVideo === video) return; /* 档位菜单开着，保持显示 */
+        if (self.underCursor()) return; /* 鼠标停在按钮/菜单上，保持显示 */
+        self.hideAll();
+      }, 200);
+    },
+
+    hideAll: function () {
+      clearTimeout(this.hideTimer);
+      this.hoverVideo = null;
+      for (var i = 0; i < this.items.length; i++) this.items[i].btn.classList.remove('on');
+    },
+
+    underCursor: function () {
+      try {
+        if (this.pop && this.pop.matches(':hover')) return true;
+      } catch (e) { /* ignore */ }
+      for (var i = 0; i < this.items.length; i++) {
+        try { if (this.items[i].btn.matches(':hover')) return true; } catch (e) { /* ignore */ }
+      }
+      return false;
     }
   };
 
@@ -1636,8 +1697,10 @@
     + 'letter-spacing:normal!important;word-break:normal!important;overflow-wrap:normal!important;'
     + 'writing-mode:horizontal-tb!important;text-orientation:mixed!important;text-shadow:none!important;'
     + 'cursor:pointer!important;'
+    + 'opacity:0!important;pointer-events:none!important;'
     + 'backdrop-filter:blur(8px);box-shadow:0 6px 18px rgba(91,141,239,.4)!important;'
-    + 'transition:transform .16s cubic-bezier(.2,.8,.3,1),box-shadow .16s,filter .16s!important}'
+    + 'transition:transform .16s cubic-bezier(.2,.8,.3,1),box-shadow .16s,filter .16s,opacity .16s linear!important}'
+    + '.vc-pin.on{opacity:1!important;pointer-events:auto!important}'
     + '.vc-pin:hover{transform:translateY(-2px);box-shadow:0 10px 26px rgba(91,141,239,.55);filter:brightness(1.08)}'
     + '.vc-pin:active{transform:translateY(0)}'
     + '.vc-pin-ico{display:block!important;width:14px!important;height:14px!important;flex:0 0 auto!important;margin:0!important;stroke:#fff!important}'
