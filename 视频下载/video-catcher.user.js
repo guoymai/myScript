@@ -2,7 +2,7 @@
 // @name         视频嗅探 · 网页视频下载器（可选分辨率）
 // @name:en      Video Catcher · Page Video Downloader
 // @namespace    dumate.video-catcher
-// @version      2.1.4
+// @version      2.2.0
 // @description  嗅探当前页面上的视频：读取 <video>、拦截已加载的 mp4/m3u8 请求，解析 HLS 主播放列表的分辨率档位，按你选定的分辨率下载成单个文件；对 x.com（X）做了专门适配：优先抓取「音视频合一」的 mp4 直链，音轨分离源在下载视频后自动附带音频轨，不再下载出无声视频；下载图标直接嵌入播放器控制栏按钮排（与全屏/分享并排，X 改版自动回退为悬浮按钮）；每 24 小时自动检查新版本，发现新版会在面板提示并可一键安装。
 // @author       DuMate
 // @license      MIT
@@ -27,7 +27,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '2.1.4';
+  var VERSION = '2.2.0';
 
   /* ============================================================
    * 0. 常量与默认配置
@@ -414,26 +414,31 @@
 
   function buildFileName(info) {
     info = info || {};
-    var site = info.site || (hostOf(info.url) || 'video');
-    site = site.replace(/^www\./i, '');
-    var head = site.split('.')[0] || site;
-
-    var idPart = info.mediaId || '';
+    var ext = info.ext || 'mp4';
     var resPart = '';
     if (info.width || info.height) {
       resPart = Math.min(info.width || info.height, info.height || info.width) + 'p';
     }
-    var ext = info.ext || 'mp4';
-    var seqPart = info.seq ? String(info.seq) : '';
+    var idPart = info.tweetId || info.mediaId || '';
+    var author = info.author ? String(info.author).replace(/^@/, '') : '';
 
-    var bits = [head];
-    if (idPart) bits.push(idPart);
-    if (resPart) bits.push(resPart);
-    if (seqPart) bits.push(seqPart);
-    var name = bits.join('_');
-    if (info.author) name = sanitizeName(info.author) + '_' + name;
-    if (info.title) name = sanitizeName(info.title).slice(0, 40) + '_' + name;
-    name = sanitizeName(name);
+    var bits;
+    if (author) {
+      /* X 推文视频：@作者_推文ID_画质（_序号）——用获取到的真实信息命名 */
+      bits = ['@' + author];
+      if (idPart) bits.push(idPart);
+      if (resPart) bits.push(resPart);
+    } else {
+      /* 非 X 或信息不全：回退站点_媒体ID_画质 */
+      var site = info.site || (hostOf(info.url) || 'video');
+      site = site.replace(/^www\./i, '');
+      var head = site.split('.')[0] || site;
+      bits = [head];
+      if (idPart) bits.push(idPart);
+      if (resPart) bits.push(resPart);
+    }
+    if (info.seq) bits.push(String(info.seq));
+    var name = sanitizeName(bits.join('_'));
     return /\.[a-z0-9]+$/i.test(name) ? name : (name + '.' + ext);
   }
 
@@ -662,7 +667,9 @@
         audioGroups: [],
         audioUrl: '',
         hasMuxed: false,
-        note: ''
+        note: '',
+        handle: '',
+        tweetId: ''
       };
       var m = TW_PATH_ID_RE.exec(seed.url || '');
       if (m) g.mediaId = m[2];
@@ -719,8 +726,51 @@
   }
 
   /* 把 <video> 所在推文（或容器）里的作者、文案、封面捡出来 */
+  /* 从视频所在的推文卡片提取作者 handle 与推文 ID：
+ * 优先 article 里的时间戳链接（/用户/status/ID），弹窗场景回退地址栏 */
+  function tweetInfoOf(v) {
+    var info = { handle: '', tweetId: '' };
+    if (!v || typeof document === 'undefined') return info;
+    var art = null;
+    try { art = v.closest ? v.closest('article[data-testid="tweet"]') : null; } catch (e) { art = null; }
+    var link = null;
+    if (art) {
+      try {
+        var as = art.querySelectorAll('a[href*="/status/"]');
+        for (var i = 0; i < as.length; i++) {
+          if (!link || as[i].querySelector('time')) { link = as[i]; if (as[i].querySelector('time')) break; }
+        }
+      } catch (e) { }
+    }
+    var href = '';
+    try { href = (link && link.getAttribute('href')) || ''; } catch (e) { }
+    var re = /^\/?([A-Za-z0-9_]{1,20})\/status\/(\d+)/;
+    var m = re.exec(href || '');
+    if (m) { info.handle = m[1]; info.tweetId = m[2]; return info; }
+    /* 弹窗 / 详情页：回退当前地址栏 */
+    try {
+      if (TW_HOST_RE.test(hostOf(location.href))) {
+        var m0 = re.exec(location.pathname || '');
+        if (m0) { info.handle = m0[1]; info.tweetId = m0[2]; }
+      }
+    } catch (e) { }
+    return info;
+  }
+
+  /* collectMeta 的轻量缓存：同一 video 10s 内不重复查 DOM（轮询每 400ms 调用） */
+  function collectMetaCached(v) {
+    try {
+      var now = Date.now();
+      if (v.__vcMeta && (now - v.__vcMetaAt) < 10000) return v.__vcMeta;
+      var meta = collectMeta(v);
+      v.__vcMeta = meta;
+      v.__vcMetaAt = now;
+      return meta;
+    } catch (e) { return collectMeta(v); }
+  }
+
   function collectMeta(v) {
-    var meta = { author: '', snippet: '', cover: '' };
+    var meta = { author: '', snippet: '', cover: '', handle: '', tweetId: '' };
     if (!v || typeof document === 'undefined') return meta;
     var scope = null;
     try { scope = v.closest ? (v.closest('article') || v.closest('[data-testid="tweet"]')) : null; } catch (e) { scope = null; }
@@ -728,6 +778,9 @@
     if (scope && scope.querySelector) {
       var nameEl = scope.querySelector(TW_AUTHOR_SEL) || scope.querySelector('[data-testid="User-Name"] span');
       if (nameEl && nameEl.textContent) meta.author = nameEl.textContent.trim().replace(/^@/, '');
+      var tw = tweetInfoOf(v);
+      if (tw.handle) meta.handle = tw.handle;
+      if (tw.tweetId) meta.tweetId = tw.tweetId;
       var textEl = scope.querySelector('[data-testid="tweetText"]');
       if (textEl && textEl.textContent) {
         meta.snippet = textEl.textContent.replace(/\s+/g, ' ').trim().slice(0, 70);
@@ -804,7 +857,9 @@
       if (!key && meta.cover) key = thumbKeyOf(meta.cover);
       var g = key ? State.groups[key] : null;
       if (g) {
-        if (meta.author && !g.author) g.author = meta.author;
+        if (meta.handle && !g.handle) g.handle = meta.handle;
+        if (meta.tweetId && !g.tweetId) g.tweetId = meta.tweetId;
+        if ((meta.handle || meta.author) && !g.author) g.author = meta.handle || meta.author;
         if (meta.snippet && !g.snippet) g.snippet = meta.snippet;
         if (meta.cover && !g.cover) { g.cover = meta.cover; State.covers[key] = meta.cover; }
         if (!g.cover) {
@@ -1237,11 +1292,12 @@
           site: task.group.site,
           url: task.variant.url,
           mediaId: task.group.mediaId,
+          tweetId: task.group.tweetId,
           width: task.variant.width || out.width,
           height: task.variant.height || out.height,
           ext: out.ext,
           seq: State.downloadSeq > 1 ? State.downloadSeq : 0,
-          author: guessAuthor()
+          author: task.group.handle || task.group.author || guessAuthor()
         });
         task.size = saveBlob(out.data, name, out.mime);
         task.name = name;
@@ -1662,11 +1718,19 @@
       var src = video.currentSrc || video.getAttribute('src') || '';
       var key = '';
       if (src && !/^blob:/i.test(src)) key = mediaKeyOf(src);
-      if (!key) {
-        var meta = collectMeta(video);
-        if (meta.cover) key = thumbKeyOf(meta.cover);
-      }
+      /* 推文信息（作者 handle / 推文 ID / 封面）总是采集一次：
+       * 直链视频 mediaKey 不为空，之前只在 blob 源时才采集，
+       * 导致文件名拿不到 @handle 与推文 ID */
+      var meta = collectMetaCached(video);
+      if (!key && meta.cover) key = thumbKeyOf(meta.cover);
       var g = key ? State.groups[key] : null;
+      if (g) {
+        if (meta.handle && !g.handle) g.handle = meta.handle;
+        if (meta.tweetId && !g.tweetId) g.tweetId = meta.tweetId;
+        if ((meta.handle || meta.author) && !g.author) g.author = meta.handle || meta.author;
+        if (meta.snippet && !g.snippet) g.snippet = meta.snippet;
+        if (meta.cover && !g.cover) { g.cover = meta.cover; State.covers[g.key] = meta.cover; }
+      }
       if (!g || !g.variants.length) return null;
       return g;
     },
@@ -3167,6 +3231,7 @@
     Detach: Detach,
     BarIcon: BarIcon,
     findControlRow: findControlRow,
+    tweetInfoOf: tweetInfoOf,
     focusRow: focusRow,
     PREFS: PREFS,
     isMediaUrl: isMediaUrl,
