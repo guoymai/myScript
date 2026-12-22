@@ -2,7 +2,7 @@
 // @name         视频嗅探 · 网页视频下载器（可选分辨率）
 // @name:en      Video Catcher · Page Video Downloader
 // @namespace    dumate.video-catcher
-// @version      1.8.0
+// @version      1.9.0
 // @description  嗅探当前页面上的视频：读取 <video>、拦截已加载的 mp4/m3u8 请求，解析 HLS 主播放列表的分辨率档位，按你选定的分辨率下载成单个文件；对 x.com（X）做了专门适配：优先抓取「音视频合一」的 mp4 直链，音轨分离源在下载视频后自动附带音频轨，不再下载出无声视频；下载图标直接嵌入播放器控制栏按钮排（与全屏/分享并排，X 改版自动回退为悬浮按钮）；每 24 小时自动检查新版本，发现新版会在面板提示并可一键安装。
 // @author       DuMate
 // @license      MIT
@@ -27,7 +27,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.8.0';
+  var VERSION = '1.9.0';
 
   /* ============================================================
    * 0. 常量与默认配置
@@ -1758,6 +1758,11 @@
       this.closePop();
       this.popVideo = video; /* 菜单打开期间，对应按钮保持可见 */
       if (!embedded) this.showFor(video); /* 嵌入控制栏图标时悬浮按钮已隐藏，无需点亮 */
+      /* 关联面板：打开面板、滚到对应条目、选中高亮（闪烁一下后保持背景） */
+      if (group && group.key) {
+        togglePanel(true);
+        focusRow(group.key, true);
+      }
       var pop = el('div', 'vc-pin-pop');
       pop.setAttribute('data-vc-pin-pop', '');
       var head = el('div', 'vc-pin-head');
@@ -1958,6 +1963,11 @@
     + '.vc-list{overflow:auto;padding:8px 10px 12px}'
     + '.vc-row{display:flex;gap:9px;padding:8px;border-radius:10px}'
     + '.vc-row:hover{background:#f6f8fb}'
+    + '.vc-row.vc-row-focus{background:rgba(91,141,239,.09);outline:1.5px solid #5b8def;outline-offset:-1.5px;'
+    + 'animation:vcFocusFlash 1.1s ease-out 1}'
+    + '@keyframes vcFocusFlash{0%{background:rgba(91,141,239,.05)}18%{background:rgba(91,141,239,.34)}'
+    + '38%{background:rgba(91,141,239,.08)}58%{background:rgba(91,141,239,.30)}100%{background:rgba(91,141,239,.09)}}'
+    + '.vc-row.vc-row-flash{animation:vcFocusFlash 1.1s ease-out 1}'
     + '.vc-thumb{position:relative;flex:0 0 auto;width:84px;height:52px;border-radius:8px;overflow:hidden;background:#eceff4}'
     + '.vc-thumb img{width:100%;height:100%;object-fit:cover;display:block;background:#eceff4}'
     + '.vc-thumb i{position:absolute;inset:0;display:grid;place-items:center;font-style:normal;font-size:15px;color:#98a1b0}'
@@ -2727,9 +2737,45 @@
 
       /* 记住行内控件，队列状态变化时直接改文案，不重建整张列表 */
       if (!State.ui.rows) State.ui.rows = Object.create(null);
-      State.ui.rows[key] = { dl: dl, prog: prog, bar: bar };
+      State.ui.rows[key] = { dl: dl, prog: prog, bar: bar, row: row };
     });
+    /* 恢复当前焦点行（数据重建后保持选中背景，不重复闪烁） */
+    if (State.focusKey) {
+      var fr = State.ui.rows[State.focusKey];
+      if (fr && fr.row) {
+        if (State.focusRow && State.focusRow !== fr.row) State.focusRow.classList.remove('vc-row-focus');
+        State.focusRow = fr.row;
+        fr.row.classList.add('vc-row-focus');
+      } else {
+        State.focusKey = null;
+        State.focusRow = null;
+      }
+    }
     Queue.render();
+  }
+
+  /* 焦点定位：把面板列表滚到对应条目，加选中边框并闪烁一下后保持选中背景。
+   * flash=false 用于数据重建后的恢复，只保背景不再闪 */
+  function focusRow(key, flash) {
+    if (!State.ui || !State.ui.rows) return;
+    var ref = State.ui.rows[key];
+    if (!ref || !ref.row) { State.focusKey = null; State.focusRow = null; return; }
+    State.focusKey = key;
+    var row = ref.row;
+    if (State.focusRow && State.focusRow !== row) State.focusRow.classList.remove('vc-row-focus');
+    State.focusRow = row;
+    row.classList.add('vc-row-focus');
+    if (flash) {
+      /* 重启闪烁动画 */
+      row.style.animation = 'none';
+      void row.offsetHeight;
+      row.style.animation = '';
+    }
+    try {
+      row.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    } catch (e) {
+      try { row.scrollIntoView(); } catch (e2) { /* ignore */ }
+    }
   }
 
   function copyText(text) {
@@ -3071,6 +3117,7 @@
     Detach: Detach,
     BarIcon: BarIcon,
     findBarAnchor: findBarAnchor,
+    focusRow: focusRow,
     PREFS: PREFS,
     isMediaUrl: isMediaUrl,
     classifyUrl: classifyUrl,
