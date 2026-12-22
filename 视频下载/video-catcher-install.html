@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>视频嗅探 · 网页视频下载器 v1.1.0</title>
+<title>视频嗅探 · 网页视频下载器 v1.1.1</title>
 <style>
   :root{
     --bg:#070910; --card:#12161f; --card2:#0e121a; --line:rgba(255,255,255,.08);
@@ -153,7 +153,7 @@
           <rect x="2.5" y="5" width="19" height="14" rx="3"/><path d="M10 9.5l5 2.5-5 2.5z"/>
         </svg>
       </div>
-      <h1>视频嗅探 · 网页视频下载器 <span class="ver">v1.1.0</span></h1>
+      <h1>视频嗅探 · 网页视频下载器 <span class="ver">v1.1.1</span></h1>
     </div>
     <p class="tag">嗅探当前页面上的视频，按你选定的分辨率下载成一个文件。对 x.com 做了专门适配。</p>
     <div class="meta-row">
@@ -368,7 +368,7 @@
   </section>
 
   <footer>
-    单文件脚本 <code>video-catcher.user.js</code> · v1.1.0 · MIT · 81 KB ·
+    单文件脚本 <code>video-catcher.user.js</code> · v1.1.1 · MIT · 81 KB ·
     本页与脚本放在同一目录时，「安装脚本」会交给脚本管理器完成安装；单独拷走本页也能复制或下载脚本。
   </footer>
 </div>
@@ -395,7 +395,7 @@
 // @name         视频嗅探 · 网页视频下载器（可选分辨率）
 // @name:en      Video Catcher · Page Video Downloader
 // @namespace    dumate.video-catcher
-// @version      1.1.0
+// @version      1.1.1
 // @description  嗅探当前页面上的视频：读取 <video>、拦截已加载的 mp4/m3u8 请求，解析 HLS 主播放列表的分辨率档位，按你选定的分辨率下载成单个文件；对 x.com（X）做了专门适配：优先抓取「音视频合一」的 mp4 直链，音轨分离源在下载视频后自动附带音频轨，不再下载出无声视频。
 // @author       DuMate
 // @license      MIT
@@ -417,7 +417,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.1.0';
+  var VERSION = '1.1.1';
 
   /* ============================================================
    * 0. 常量与默认配置
@@ -1688,8 +1688,10 @@
             ref.prog.style.display = 'block';
             ref.bar.style.width = Math.max(3, task.pct || 3) + '%';
           } else if (task.status === 'done') {
+            /* 已保存：按钮禁用，避免误触重复下载（刷新页面可重置记录重下） */
             ref.dl.textContent = '已保存';
-            ref.dl.disabled = false;
+            ref.dl.disabled = true;
+            ref.dl.title = '这条视频已保存过，不再重复下载；刷新页面可重新下载';
             ref.prog.style.display = 'none';
           } else if (task.status === 'failed') {
             ref.dl.textContent = '重试';
@@ -1726,6 +1728,9 @@
     for (var i = 0; i < State.order.length; i++) {
       var g = State.groups[State.order[i]];
       if (!g || !g.variants.length) continue;
+      /* 已保存过的不再重复入队（自动翻页反复调用时尤其重要） */
+      var last = Queue.latest(g.key);
+      if (last && last.status === 'done') continue;
       added += enqueueGroup(g, batch);
     }
     if (batch && added) toast('已加入队列 ' + added + ' 条', 2800);
