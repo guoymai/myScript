@@ -2,7 +2,7 @@
 // @name         视频嗅探 · 网页视频下载器（可选分辨率）
 // @name:en      Video Catcher · Page Video Downloader
 // @namespace    dumate.video-catcher
-// @version      1.4.0
+// @version      1.5.0
 // @description  嗅探当前页面上的视频：读取 <video>、拦截已加载的 mp4/m3u8 请求，解析 HLS 主播放列表的分辨率档位，按你选定的分辨率下载成单个文件；对 x.com（X）做了专门适配：优先抓取「音视频合一」的 mp4 直链，音轨分离源在下载视频后自动附带音频轨，不再下载出无声视频；每 24 小时自动检查新版本，发现新版会在面板提示并可一键安装。
 // @author       DuMate
 // @license      MIT
@@ -27,7 +27,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.4.0';
+  var VERSION = '1.5.0';
 
   /* ============================================================
    * 0. 常量与默认配置
@@ -1460,6 +1460,8 @@
       btn.addEventListener('click', function (ev) {
         ev.preventDefault();
         ev.stopPropagation();
+        /* 菜单已开着再点一次 = 收起 */
+        if (self.pop && self.popVideo === video) { self.closePop(); return; }
         self.openPop(video, group, btn);
       });
       /* 悬停显示：鼠标进入视频才亮出按钮（tap 也会触发 mouseenter，触屏同样可用） */
@@ -1551,12 +1553,17 @@
       var pop = el('div', 'vc-pin-pop');
       pop.setAttribute('data-vc-pin-pop', '');
       var head = el('div', 'vc-pin-head');
-      head.textContent = (group.author ? '@' + group.author + ' · ' : '') + group.variants.length + ' 个档位';
+      var allV = group.variants.filter(function (v) { return v.hasVideo !== false; });
+      if (!allV.length) allV = group.variants.slice();
+      allV.sort(variantCmp);
+      /* 已知画质优先展示；识别不出分辨率的归为「备用源」，不占菜单前排 */
+      var knownV = allV.filter(function (v) { return v.width || v.height; });
+      var unknownN = allV.length - knownV.length;
+      head.textContent = (group.author ? '@' + group.author + ' · ' : '') + allV.length + ' 个档位'
+        + (unknownN ? '（' + unknownN + ' 个备用源）' : '');
       pop.appendChild(head);
 
-      var list = group.variants.filter(function (v) { return v.hasVideo !== false; });
-      if (!list.length) list = group.variants.slice();
-      list.sort(variantCmp);
+      var list = knownV.length ? knownV : allV;
       var pref = pickVariant(list, State.settings.pref);
       for (var i = 0; i < Math.min(list.length, 5); i++) {
         (function (v) {
@@ -1574,7 +1581,8 @@
         })(list[i]);
       }
 
-      var open = el('button', 'vc-pin-item vc-pin-open', '打开面板');
+      var open = el('button', 'vc-pin-item vc-pin-open',
+        (unknownN && knownV.length) ? '打开面板 · 还有 ' + unknownN + ' 个备用源' : '打开面板');
       open.type = 'button';
       open.addEventListener('click', function (ev) {
         ev.stopPropagation();
@@ -1589,15 +1597,28 @@
       pop.style.top = Math.max(6, br.bottom + 6) + 'px';
       this.ensureRoot().appendChild(pop);
       this.pop = pop;
+      /* 菜单内部任何点击都不外冒：点标题栏、条目间隙不会误关菜单 */
+      pop.addEventListener('mousedown', function (ev) { ev.stopPropagation(); });
+      pop.addEventListener('click', function (ev) { ev.stopPropagation(); });
 
       setTimeout(function () {
         if (!self.pop) return;
-        var closer = function () { self.closePop(); document.removeEventListener('click', closer); };
+        var closer = function (ev) {
+          var tg = ev.target;
+          /* 点在菜单或按钮内（含边缘）不关闭 */
+          if (self.pop && (tg === self.pop || self.pop.contains(tg))) return;
+          if (tg === btn || btn.contains(tg)) return;
+          document.removeEventListener('click', closer);
+          self._closer = null;
+          self.closePop();
+        };
+        self._closer = closer;
         document.addEventListener('click', closer);
       }, 0);
     },
 
     closePop: function () {
+      if (this._closer) { try { document.removeEventListener('click', this._closer); } catch (e) { /* ignore */ } this._closer = null; }
       if (this.pop && this.pop.parentNode) this.pop.parentNode.removeChild(this.pop);
       this.pop = null;
       this.popVideo = null;
@@ -2134,6 +2155,22 @@
       var g = State.groups[k];
       return g && g.variants.length;
     });
+    /* 内容签名：嗅探与轮询会频繁触发重建，无变化时直接跳过，
+     * 避免正在展开的画质下拉 <select> 被替换导致「一点就合上」 */
+    var sigParts = [];
+    for (var si = 0; si < keys.length; si++) {
+      (function () {
+        var sg = State.groups[keys[si]];
+        sigParts.push(keys[si] + '|' + (sg.cover || '') + '|' + (sg.note || '') + '|' + sg.variants.map(function (v) {
+          return [v.url, v.width, v.height, v.bandwidth, v.kind, v.audio ? 1 : 0, v.hasVideo].join(',');
+        }).join(';'));
+      })();
+    }
+    sigParts.push('pref=' + (State.settings.pref || ''));
+    var sig = sigParts.join('\n');
+    if (State.listSig === sig) return;
+    State.listSig = sig;
+
     list.textContent = '';
 
     if (!keys.length) {
@@ -2185,7 +2222,8 @@
       var subParts = [];
       if (g.author && g.snippet) subParts.push('@' + g.author);
       if (g.host) subParts.push(g.host);
-      subParts.push(count + ' 个档位');
+      var unknownN = g.variants.filter(function (v) { return !(v.width || v.height); }).length;
+      subParts.push(count + ' 个档位' + (unknownN ? '（' + unknownN + ' 个备用源）' : ''));
       if (g.note) subParts.push(g.note);
       sub.textContent = subParts.join(' · ');
       textWrap.appendChild(title);
@@ -2196,20 +2234,30 @@
       var bottom = el('div', 'vc-row-bottom');
       var sel = el('select', 'vc-res');
       var videoVariants = g.variants.filter(function (v) { return v.hasVideo !== false; });
-      var sorted = (videoVariants.length ? videoVariants : g.variants).slice().sort(function (a, b) {
+      var allV = (videoVariants.length ? videoVariants : g.variants).slice().sort(function (a, b) {
         return (shortSide(a) - shortSide(b)) || ((a.bandwidth || 0) - (b.bandwidth || 0));
       });
+      /* 已知画质的档位在前；识别不出分辨率的折进「备用源」分组，不再干扰选档 */
+      var knownV = allV.filter(function (v) { return v.width || v.height; });
+      var unknownV = allV.filter(function (v) { return !(v.width || v.height); });
       var i;
-      for (i = 0; i < sorted.length; i++) {
+      var fillOpt = function (v) {
         var op = el('option');
-        op.value = sorted[i].url;
-        op._variant = sorted[i];
-        op.textContent = variantLabel(sorted[i])
-          + (sorted[i].hasVideo === false ? ' · 仅音频' : '')
-          + (sorted[i].kind === 'hls' || sorted[i].kind === 'hls-media' ? ' · HLS' : '');
-        sel.appendChild(op);
+        op.value = v.url;
+        op._variant = v;
+        op.textContent = variantLabel(v)
+          + (v.hasVideo === false ? ' · 仅音频' : '')
+          + (v.kind === 'hls' || v.kind === 'hls-media' ? ' · HLS' : '');
+        return op;
+      };
+      for (i = 0; i < knownV.length; i++) sel.appendChild(fillOpt(knownV[i]));
+      if (unknownV.length) {
+        var og = document.createElement('optgroup');
+        og.label = '备用源（画质未知）';
+        for (i = 0; i < unknownV.length; i++) og.appendChild(fillOpt(unknownV[i]));
+        sel.appendChild(og);
       }
-      var preferred = pickVariant(sorted, State.settings.pref);
+      var preferred = pickVariant(knownV.length ? knownV : allV, State.settings.pref);
       if (preferred) sel.value = preferred.url;
       bottom.appendChild(sel);
 
