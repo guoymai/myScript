@@ -2,7 +2,7 @@
 // @name         视频嗅探 · 网页视频下载器（可选分辨率）
 // @name:en      Video Catcher · Page Video Downloader
 // @namespace    dumate.video-catcher
-// @version      2.2.0
+// @version      2.2.1
 // @description  嗅探当前页面上的视频：读取 <video>、拦截已加载的 mp4/m3u8 请求，解析 HLS 主播放列表的分辨率档位，按你选定的分辨率下载成单个文件；对 x.com（X）做了专门适配：优先抓取「音视频合一」的 mp4 直链，音轨分离源在下载视频后自动附带音频轨，不再下载出无声视频；下载图标直接嵌入播放器控制栏按钮排（与全屏/分享并排，X 改版自动回退为悬浮按钮）；每 24 小时自动检查新版本，发现新版会在面板提示并可一键安装。
 // @author       DuMate
 // @license      MIT
@@ -27,7 +27,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '2.2.0';
+  var VERSION = '2.2.1';
 
   /* ============================================================
    * 0. 常量与默认配置
@@ -1454,6 +1454,29 @@
     if (was) toast('自动翻页已停止' + (reason ? '：' + reason : ''), 3600);
   }
 
+  /* 找实际滚动的时间线容器：X 主页面不是 window 滚动，
+   * 时间线在 primaryColumn 的 overflow-y:auto 祖先里；
+   * 普通站点回退 window（scrollingElement/body） */
+  function findScrollEl() {
+    try {
+      var pc = document.querySelector('[data-testid="primaryColumn"]');
+      var el = pc;
+      while (el && el !== document.body) {
+        var cs = getComputedStyle(el);
+        if ((cs.overflowY === 'auto' || cs.overflowY === 'scroll') && el.scrollHeight > el.clientHeight + 40) return el;
+        el = el.parentElement;
+      }
+    } catch (e) { /* ignore */ }
+    return document.scrollingElement || document.body;
+  }
+
+  function scrollMainToBottom() {
+    var el = findScrollEl();
+    try { if (el && el !== document.body) el.scrollTop = el.scrollHeight; } catch (e) { /* ignore */ }
+    try { window.scrollTo(0, document.body ? document.body.scrollHeight : 0); } catch (e) { /* ignore */ }
+    return el ? el.scrollHeight : 0;
+  }
+
   function pagerStep() {
     if (!Pager.active) return;
     if (Pager.page >= Pager.max) { stopPager('已达页数上限'); return; }
@@ -1461,15 +1484,16 @@
     pagerLabel('自动翻页：第 ' + Math.min(Pager.page + 1, Pager.max) + '/' + Pager.max + ' 页 · 等待下载完成');
     Queue.whenIdle(function () {
       if (!Pager.active) return;
-      var beforeHeight = document.body ? document.body.scrollHeight : 0;
+      var scEl = findScrollEl();
+      var beforeHeight = scEl ? scEl.scrollHeight : 0;
       var beforeCount = groupCount();
       Pager.page++;
-      try { window.scrollTo(0, beforeHeight); } catch (e) { /* ignore */ }
+      scrollMainToBottom();
       pagerLabel('自动翻页：第 ' + Pager.page + '/' + Pager.max + ' 页 · 等待加载');
       setTimeout(function () {
         if (!Pager.active) return;
         scanDom();
-        var afterHeight = document.body ? document.body.scrollHeight : 0;
+        var afterHeight = findScrollEl() ? findScrollEl().scrollHeight : 0;
         var grew = afterHeight > beforeHeight || groupCount() > beforeCount;
         if (!grew) {
           Pager.emptyTries++;
@@ -2438,8 +2462,9 @@
     btnAll.addEventListener('click', function () {
       var n = enqueueAll(true);
       if (!n && !Pager.active) toast('没有可加入队列的视频（先让页面播放几秒）');
-      /* 自动翻页开启时：本页全部下载完后自动翻下一页继续 */
-      if (State.settings.autoPage && !Pager.active) pagerStep();
+      /* 自动翻页开启时：本页全部下载完后自动翻下一页继续
+       * （startPager 已置 Pager.active=true，这里直接进入循环） */
+      if (State.settings.autoPage) pagerStep();
     });
     prefSel.addEventListener('change', function () {
       State.settings.pref = prefSel.value;
