@@ -2,7 +2,7 @@
 // @name         视频嗅探 · 网页视频下载器（可选分辨率）
 // @name:en      Video Catcher · Page Video Downloader
 // @namespace    dumate.video-catcher
-// @version      2.2.3
+// @version      2.2.4
 // @description  嗅探当前页面上的视频：读取 <video>、拦截已加载的 mp4/m3u8 请求，解析 HLS 主播放列表的分辨率档位，按你选定的分辨率下载成单个文件；对 x.com（X）做了专门适配：优先抓取「音视频合一」的 mp4 直链，音轨分离源在下载视频后自动附带音频轨，不再下载出无声视频；下载图标直接嵌入播放器控制栏按钮排（与全屏/分享并排，X 改版自动回退为悬浮按钮）；每 24 小时自动检查新版本，发现新版会在面板提示并可一键安装。
 // @author       DuMate
 // @license      MIT
@@ -27,7 +27,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '2.2.3';
+  var VERSION = '2.2.4';
 
   /* ============================================================
    * 0. 常量与默认配置
@@ -468,17 +468,31 @@
     seen: Object.create(null),
     order: [],
     handlers: [],
+    seenCount: 0,
     on: function (fn) { if (typeof fn === 'function') this.handlers.push(fn); },
-    add: function (url, via) {
+    add: function (url, via, gen) {
       if (!url) return;
       var clean = url.split('#')[0];
       var thumbKey = thumbKeyOf(clean);
       if (!thumbKey && (!isMediaUrl(clean) || isBlockedHost(hostOf(clean)))) return;
-      if (this.seen[clean]) return;
-      this.seen[clean] = { url: clean, via: via || 'net', thumbKey: thumbKey, at: Date.now() };
-      this.order.push(clean);
+      /* 去重按「URL + 世代」：同一个地址在新页面要能重新采集，
+       * 但同一世代内重复上报不重复处理 */
+      var g = (gen === undefined ? State.gen : gen);
+      var seenKey = g + '|' + clean;
+      if (this.seen[seenKey]) return;
+      this.seen[seenKey] = { url: clean, via: via || 'net', thumbKey: thumbKey, at: Date.now(), gen: g };
+      this.order.push(seenKey);
+      this.seenCount++;
+      /* seen 表跨世代保留，用久了会涨；超量时丢掉最老的一批（Object 插入序即时间序） */
+      if (this.seenCount > 4000) {
+        var oldest = this.order.slice(0, 1500);
+        for (var k = 0; k < oldest.length; k++) {
+          if (this.seen[oldest[k]]) { delete this.seen[oldest[k]]; this.seenCount--; }
+        }
+        this.order = this.order.slice(1500);
+      }
       for (var i = 0; i < this.handlers.length; i++) {
-        try { this.handlers[i](this.seen[clean]); } catch (e) { /* ignore */ }
+        try { this.handlers[i](this.seen[seenKey]); } catch (e) { /* ignore */ }
       }
     }
   };
@@ -499,8 +513,10 @@
       if (typeof PerformanceObserver === 'function') {
         var po = new PerformanceObserver(function (list) {
           var ents = list.getEntries() || [];
+          /* 记录上报时的页面世代：观察者可能延迟上报，切页后这些条目属于旧页面 */
+          var gen = State.gen;
           for (var i = 0; i < ents.length; i++) {
-            if (ents[i] && ents[i].name) Net.add(ents[i].name, 'perf');
+            if (ents[i] && ents[i].name) Net.add(ents[i].name, 'perf', gen);
           }
         });
         po.observe({ entryTypes: ['resource'] });
@@ -518,16 +534,19 @@
             var u = (typeof input === 'string') ? input : (input && input.url);
             if (u) {
               abs = resolveUrl(u);
-              Net.add(abs, 'fetch');
+              Net.add(abs, 'fetch', State.gen);
             }
           } catch (e) { /* ignore */ }
           var p = origFetch.apply(this, arguments);
           try {
             if (abs && looksTwGraphql(abs)) {
+              /* 记下发起请求时的世代：响应回来可能已经切过页了，
+               * 那时这份 GraphQL 属于旧页面，不该混进新列表 */
+              var gen = State.gen;
               p.then(function (r) {
                 try {
                   if (r && typeof r.clone === 'function') {
-                    r.clone().text().then(ingestGraphqlText, noop).catch(noop);
+                    r.clone().text().then(function (txt) { ingestGraphqlText(txt, gen); }, noop).catch(noop);
                   }
                 } catch (e) { /* ignore */ }
               }).catch(noop);
@@ -546,7 +565,7 @@
       if (X && X.prototype && !X.prototype.open.__vcHooked) {
         var origOpen = X.prototype.open;
         var newOpen = function (method, url) {
-          try { if (url) Net.add(resolveUrl(url), 'xhr'); } catch (e) { /* ignore */ }
+          try { if (url) Net.add(resolveUrl(url), 'xhr', State.gen); } catch (e) { /* ignore */ }
           return origOpen.apply(this, arguments);
         };
         newOpen.__vcHooked = true;
@@ -557,6 +576,8 @@
         var newSend = function () {
           var x = this;
           try {
+            /* 记下发起请求时的世代：响应回来可能已经切过页了 */
+            var gen = State.gen;
             x.addEventListener('load', function () {
               try {
                 var u2 = x.responseURL || '';
@@ -564,7 +585,7 @@
                   var txt = x.responseType === 'json'
                     ? (x.response ? JSON.stringify(x.response) : '')
                     : x.responseText;
-                  ingestGraphqlText(txt);
+                  ingestGraphqlText(txt, gen);
                 }
               } catch (e) { /* ignore */ }
             });
@@ -591,18 +612,18 @@
     return GRAPHQL_URL_RE.test(url || '');
   }
 
-  function ingestGraphqlText(text) {
+  function ingestGraphqlText(text, gen) {
     if (!text || typeof text !== 'string' || text.length > 8000000) return;
     if (text.indexOf('video_info') < 0) return;
     var data;
     try { data = JSON.parse(text); } catch (e) { return; }
-    walkVideoInfo(data, 0);
+    walkVideoInfo(data, 0, gen);
   }
 
-  function walkVideoInfo(node, depth) {
+  function walkVideoInfo(node, depth, gen) {
     if (!node || typeof node !== 'object' || depth > 26) return;
     if (Array.isArray(node)) {
-      for (var i = 0; i < node.length; i++) walkVideoInfo(node[i], depth + 1);
+      for (var i = 0; i < node.length; i++) walkVideoInfo(node[i], depth + 1, gen);
       return;
     }
     var vi = node.video_info || node.videoInfo;
@@ -612,7 +633,7 @@
         if (!va || va.content_type !== 'video/mp4' || !va.url) continue;
         var idm = TW_PATH_ID_RE.exec(va.url);
         var key = (idm && TW_MEDIA_HOST_RE.test(hostOf(va.url))) ? 'tw:' + idm[2] : mediaKeyOf(va.url);
-        var group = ensureGroup(key, { url: va.url });
+        var group = ensureGroup(key, { url: va.url }, gen);
         var r = resFromUrl(va.url);
         addVariant(group, {
           url: va.url,
@@ -628,7 +649,7 @@
       return;
     }
     for (var key2 in node) {
-      if (Object.prototype.hasOwnProperty.call(node, key2)) walkVideoInfo(node[key2], depth + 1);
+      if (Object.prototype.hasOwnProperty.call(node, key2)) walkVideoInfo(node[key2], depth + 1, gen);
     }
   }
 
@@ -645,7 +666,11 @@
     panelOpen: false,
     ui: null,
     scanTimer: 0,
-    downloadSeq: 0
+    downloadSeq: 0,
+    /* 页面世代：每次 SPA 路由切换 +1。
+     * 采集到的每条视频都带上「发现时属于第几代」，
+     * 渲染时只保留当前代的条目——切页后上一页的残留不会回流。 */
+    gen: 0
   };
 
   function siteTag() {
@@ -667,8 +692,12 @@
     return '';
   }
 
-  function ensureGroup(key, seed) {
+  function ensureGroup(key, seed, gen) {
     var g = State.groups[key];
+    /* 采集来源自带世代标记：来源说这条数据属于第几代，就归第几代。
+     * 旧页面的残留数据带着旧标记回流时，分组仍是旧世代，渲染时被挡掉；
+     * 新页面确实又出现这个视频时，来源带当前世代，分组随之升级。 */
+    var g2 = (gen === undefined ? State.gen : gen);
     if (!g) {
       g = State.groups[key] = {
         key: key,
@@ -687,11 +716,15 @@
         hasMuxed: false,
         note: '',
         handle: '',
-        tweetId: ''
+        tweetId: '',
+        /* 发现这条视频时的页面世代；渲染时只认当前代的条目 */
+        gen: g2
       };
       var m = TW_PATH_ID_RE.exec(seed.url || '');
       if (m) g.mediaId = m[2];
       State.order.push(key);
+    } else if (g2 > g.gen) {
+      g.gen = g2;
     }
     return g;
   }
@@ -827,19 +860,24 @@
   }
 
   /* 网络里出现封面图时，按媒体 ID 补到对应视频 */
-  function applyCover(key, url) {
+  function applyCover(key, url, gen) {
     if (!key || !url) return;
+    /* 封面同样带上世代：旧页面延迟上报的封面不落到新页面的分组上 */
+    var g2 = (gen === undefined ? State.gen : gen);
     State.covers[key] = url;
     var g = State.groups[key];
-    if (g && !g.cover) { g.cover = url; renderSoon(); }
+    if (g && g2 >= g.gen) {
+      if (g2 > g.gen) g.gen = g2;
+      if (!g.cover) { g.cover = url; renderSoon(); }
+    }
   }
 
-  function ingest(url, via) {
+  function ingest(url, via, gen) {
     if (!isMediaUrl(url)) return;
     var clean = url.split('#')[0];
     if (isBlockedHost(hostOf(clean))) return;
     var key = mediaKeyOf(clean);
-    var group = ensureGroup(key, { url: clean });
+    var group = ensureGroup(key, { url: clean }, gen);
     var kind = classifyUrl(clean);
 
     if (kind === 'hls') {
@@ -856,6 +894,21 @@
     renderSoon();
   }
 
+  /* 取某个 <video> 元素所属的页面世代。
+   * 元素首次出现时打上当前世代；之后只要它承载的媒体没变，就一直沿用这个世代。
+   * 这样切页后 React 尚未替换掉的旧 <video>（旧媒体）仍属于旧世代，
+   * 不会被当成新页面的内容；而 React 复用节点换了媒体时，会重新按当前世代认定。 */
+  function videoGen(v, src) {
+    var g = (v.__vcGen === undefined) ? State.gen : v.__vcGen;
+    if (v.__vcSrc !== src) {
+      /* 媒体换了（React 复用节点、或同一个播放器换片）→ 视作当前页面的内容 */
+      v.__vcGen = State.gen;
+      v.__vcSrc = src;
+      g = State.gen;
+    }
+    return g;
+  }
+
   function scanDom() {
     if (typeof document === 'undefined') return;
     var vids = document.querySelectorAll('video');
@@ -864,10 +917,12 @@
       v = vids[i];
       src = v.currentSrc || v.getAttribute('src') || '';
       var meta = collectMeta(v);
-      if (src && !/^blob:/i.test(src)) ingest(src, 'dom');
+      /* 元素自己的世代：旧 <video> 在 React 摘掉之前仍属旧世代，不会被算进新页面 */
+      var gen = videoGen(v, src);
+      if (src && !/^blob:/i.test(src)) ingest(src, 'dom', gen);
       var sources = v.querySelectorAll ? v.querySelectorAll('source') : [];
       for (j = 0; j < sources.length; j++) {
-        if (sources[j].src) ingest(sources[j].src, 'dom');
+        if (sources[j].src) ingest(sources[j].src, 'dom', gen);
       }
       /* 用视频 src 或它旁边的封面图，认出这是哪一条视频 */
       var key = '';
@@ -896,16 +951,33 @@
         }
       }
     }
-    /* 页面内联的媒体地址（JSON 状态、data 属性）兜底扫一遍 */
-    try {
-      var text = document.documentElement ? document.documentElement.innerHTML : '';
-      var re = /https?:\/\/[^\s"'<>\\]+\.(?:mp4|m3u8)(?:\?[^\s"'<>\\]*)?/gi;
-      var m, n = 0;
-      while ((m = re.exec(text)) && n < 40) {
-        n++;
-        ingest(m[0].replace(/&amp;/g, '&'), 'inline');
-      }
-    } catch (e) { /* ignore */ }
+    /* 页面内联的媒体地址（JSON 状态、data 属性）兜底扫一遍。
+     * 注意：这里读的是整份 innerHTML，SPA 切页后旧页面的片段还留在里面，
+     * 直接扫会把上一条推文的 mp4 又收一遍（切页后列表里堆着旧视频）。
+     * 因此只兜底「当前 DOM 里没有任何 <video>」的页面——
+     * 有 <video> 时走上面的 DOM 扫描即可拿到准确结果。 */
+    if (!vids.length) {
+      try {
+        /* 扫整页 HTML，但先摘掉脚本自己的面板与悬浮按钮：
+         * 它们会渲染出视频直链，扫到等于把自己的界面当成页面内容收一遍 */
+        var src = document.documentElement;
+        var text = '';
+        if (src) {
+          var body = src.cloneNode(true);
+          var junk = body.querySelectorAll('[data-vc-root],[data-vc-pins]');
+          for (var ji = 0; ji < junk.length; ji++) {
+            try { junk[ji].parentNode.removeChild(junk[ji]); } catch (e) { }
+          }
+          text = body.innerHTML;
+        }
+        var re = /https?:\/\/[^\s"'<>\\]+\.(?:mp4|m3u8)(?:\?[^\s"'<>\\]*)?/gi;
+        var m, n = 0;
+        while ((m = re.exec(text)) && n < 40) {
+          n++;
+          ingest(m[0].replace(/&amp;/g, '&'), 'inline');
+        }
+      } catch (e) { /* ignore */ }
+    }
   }
 
   /* ============================================================
@@ -1429,6 +1501,8 @@
     for (var i = 0; i < State.order.length; i++) {
       var g = State.groups[State.order[i]];
       if (!g || !g.variants.length) continue;
+      /* 只处理当前页面世代的条目：上一代残留的旧视频不该被「全部下载」捎上 */
+      if (g.gen !== State.gen) continue;
       /* 已保存过的不再重复入队（自动翻页反复调用时尤其重要） */
       var last = Queue.latest(g.key);
       if (last && last.status === 'done') continue;
@@ -2729,7 +2803,8 @@
     for (var k in State.groups) {
       if (Object.prototype.hasOwnProperty.call(State.groups, k)) {
         var g = State.groups[k];
-        if (g.variants.length) n++;
+        /* 只数当前页面世代的条目，与面板列表口径一致 */
+        if (g.variants.length && g.gen === State.gen) n++;
       }
     }
     return n;
@@ -2751,9 +2826,13 @@
   function renderList() {
     if (!State.ui) return;
     var list = State.ui.list;
+    /* 只渲染当前页面世代的条目：
+     * 切页后上一页的残留（DOM 里还没被 React 替换掉的 <video>、
+     * PerformanceObserver 延迟上报的资源、内联 HTML 里遗留的旧 URL）
+     * 都带着旧世代标记，在这里被挡掉，不会回流到新页面列表。 */
     var keys = State.order.filter(function (k) {
       var g = State.groups[k];
-      return g && g.variants.length;
+      return g && g.variants.length && g.gen === State.gen;
     });
     /* 内容签名：嗅探与轮询会频繁触发重建，无变化时直接跳过，
      * 避免正在展开的画质下拉 <select> 被替换导致「一点就合上」 */
@@ -2761,12 +2840,17 @@
     for (var si = 0; si < keys.length; si++) {
       (function () {
         var sg = State.groups[keys[si]];
-        sigParts.push(keys[si] + '|' + (sg.cover || '') + '|' + (sg.note || '') + '|' + sg.variants.map(function (v) {
-          return [v.url, v.width, v.height, v.bandwidth, v.kind, v.audio ? 1 : 0, v.hasVideo].join(',');
-        }).join(';'));
+        /* 带上标题相关字段：切页后 <video> 渲染完才补得到推文摘要/作者，
+         * 签名里没有它们的话，标题会一直停在「X 视频 · <id>」不更新 */
+        sigParts.push(keys[si] + '|' + (sg.cover || '') + '|' + (sg.note || '') + '|' +
+          (sg.snippet || '') + '|' + (sg.author || '') + '|' + sg.variants.map(function (v) {
+            return [v.url, v.width, v.height, v.bandwidth, v.kind, v.audio ? 1 : 0, v.hasVideo].join(',');
+          }).join(';'));
       })();
     }
     sigParts.push('pref=' + (State.settings.pref || ''));
+    /* 带上世代：切页后即便条目集合恰好相同，也要重建一次列表 */
+    sigParts.push('gen=' + State.gen);
     var sig = sigParts.join('\n');
     if (State.listSig === sig) return;
     State.listSig = sig;
@@ -2900,6 +2984,14 @@
       if (!State.ui.rows) State.ui.rows = Object.create(null);
       State.ui.rows[key] = { dl: dl, prog: prog, bar: bar, row: row };
     });
+    /* 列表重建后清掉不再展示的行引用（切页后旧条目已从 DOM 移除，
+     * 留着会让队列进度更新到看不见的节点上） */
+    if (State.ui.rows) {
+      for (var rk in State.ui.rows) {
+        if (!Object.prototype.hasOwnProperty.call(State.ui.rows, rk)) continue;
+        if (keys.indexOf(rk) < 0) delete State.ui.rows[rk];
+      }
+    }
     /* 恢复当前焦点行（数据重建后保持选中背景，不重复闪烁） */
     if (State.focusKey) {
       var fr = State.ui.rows[State.focusKey];
@@ -3038,9 +3130,10 @@
   }
 
   /* 清空扫描状态（重新扫描 / SPA 路由切换共用）：
-   * 只清嗅探与列表，进行中的下载任务不受影响 */
+   * 只清嗅探与列表，进行中的下载任务不受影响。
+   * Net.seen 保留：它是「URL+世代」的去重表，跨世代保留才能判断
+   * 某个上报属于旧页面（而不是把旧地址当新资源重新收一遍）。 */
   function clearScanState() {
-    Net.seen = Object.create(null);
     Net.order.length = 0;
     State.groups = Object.create(null);
     State.order.length = 0;
@@ -3051,6 +3144,8 @@
   }
 
   function rescanAll() {
+    /* 手动重扫也算换了一代：否则重扫时旧条目会和新条目混在一起 */
+    State.gen++;
     clearScanState();
     scanDom();
     renderList();
@@ -3071,6 +3166,10 @@
   function handleRouteChange(newPath) {
     try {
       var hadVideos = Object.keys(State.groups).length > 0;
+      /* 换一代：本次路由切换之后采集到的东西才算新页面的内容。
+       * 上一代残留（未及清理的旧 <video>、观察者延迟上报的资源、
+       * 内联 HTML 里的旧地址）都带着旧标记，渲染时会被挡掉。 */
+      State.gen++;
       clearScanState();
       stopPager('页面已切换');
       scanDom();
@@ -3099,8 +3198,10 @@
 
     Net.on(function (item) {
       /* pbs.twimg.com 的视频封面（amplify_video_thumb/<id>）按媒体 ID 归给对应视频 */
-      if (item.thumbKey) { applyCover(item.thumbKey, item.url); return; }
-      ingest(item.url, item.via);
+      if (item.thumbKey) { applyCover(item.thumbKey, item.url, item.gen); return; }
+      /* 带上「发现时的页面世代」：PerformanceObserver 可能延迟上报上一页的资源，
+       * 不带世代标记的话，切页清空后旧视频会被重新加回列表 */
+      ingest(item.url, item.via, item.gen);
     });
     hookNetwork();
 
@@ -3118,8 +3219,9 @@
       /* 页面内已有的资源（脚本晚启动时） */
       try {
         var entries = performance.getEntriesByType('resource') || [];
+        var initGen = State.gen;
         for (var i = 0; i < entries.length; i++) {
-          if (entries[i].name) Net.add(entries[i].name, 'perf-init');
+          if (entries[i].name) Net.add(entries[i].name, 'perf-init', initGen);
         }
       } catch (e) { /* ignore */ }
 
@@ -3317,6 +3419,8 @@
     BarIcon: BarIcon,
     findControlRow: findControlRow,
     tweetInfoOf: tweetInfoOf,
+    groupCount: groupCount,
+    ensureGroup: ensureGroup,
     handleRouteChange: handleRouteChange,
     initRouteWatch: initRouteWatch,
     State: State,
