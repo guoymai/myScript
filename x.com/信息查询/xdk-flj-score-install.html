@@ -1,0 +1,983 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="进入用户主页自动查一次福利鉴评分，头像挂彩色分数徽标，主页里给出完整报告。">
+<title>X 福利鉴 · 头像评分 (FLHUNT)</title>
+<style>
+  :root{
+    --bg:#070910; --card:#12161f; --card2:#0e121a; --line:rgba(255,255,255,.08);
+    --txt:#e8ecf3; --dim:#8b94a5; --dim2:#687182;
+    --blue:#5b8def; --pur:#8b6ef2; --ok:#57c98a;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%}
+  body{
+    margin:0;padding:0;background:var(--bg);color:var(--txt);
+    font:15px/1.65 -apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif;
+    -webkit-font-smoothing:antialiased;
+    background-image:radial-gradient(1100px 520px at 12% -8%,rgba(91,141,239,.16),transparent 62%),
+                     radial-gradient(900px 480px at 92% 2%,rgba(139,110,242,.14),transparent 58%);
+    background-repeat:no-repeat;
+  }
+  .wrap{max-width:980px;margin:0 auto;padding:46px 22px 70px}
+
+  /* ---------- hero ---------- */
+  .hero{text-align:center;padding:8px 0 10px}
+  .brand{display:flex;align-items:center;justify-content:center;gap:13px}
+  .logo{width:46px;height:46px;border-radius:14px;display:grid;place-items:center;color:#fff;flex:0 0 auto;
+    background:linear-gradient(135deg,var(--blue),var(--pur));
+    box-shadow:0 10px 26px rgba(91,141,239,.42)}
+  h1{font-size:24px;line-height:1.25;margin:0;font-weight:700;letter-spacing:.3px;display:flex;align-items:center;gap:8px;justify-content:center;flex-wrap:wrap}
+  .ver{font-size:11.5px;font-weight:600;color:#9fb4e8;background:rgba(91,141,239,.16);
+    border:1px solid rgba(91,141,239,.4);border-radius:6px;padding:1px 6px;line-height:17px}
+  .tag{margin:9px 0 0;color:var(--dim);font-size:14.5px}
+  .meta-row{display:flex;flex-wrap:wrap;gap:7px;justify-content:center;margin:18px 0 26px}
+  .chip{font-size:11.5px;color:#a4adbe;background:rgba(255,255,255,.045);
+    border:1px solid var(--line);border-radius:999px;padding:3px 10px}
+  .actions{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
+  .btn{display:inline-flex;align-items:center;gap:9px;height:46px;padding:0 20px;border-radius:12px;
+    border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.055);color:var(--txt);
+    font:inherit;font-size:14.5px;font-weight:600;cursor:pointer;transition:.16s;white-space:nowrap}
+  .btn:hover{background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.22);transform:translateY(-1px)}
+  .btn:active{transform:translateY(0)}
+  .btn.primary{background:linear-gradient(135deg,var(--blue),var(--pur));border-color:transparent;
+    box-shadow:0 12px 30px rgba(91,141,239,.4)}
+  .btn.primary:hover{box-shadow:0 16px 38px rgba(91,141,239,.55)}
+  .btn svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+  .hint{margin:16px auto 0;max-width:660px;color:var(--dim2);font-size:12.5px;line-height:1.7}
+  .hint code{font-family:var(--mono);font-size:12px;color:#9fb4e8;background:rgba(91,141,239,.12);border-radius:4px;padding:1px 5px}
+
+  /* ---------- 界面示意 ---------- */
+  .mock{margin:40px 0 8px;border-radius:16px;overflow:hidden;border:1px solid var(--line);
+    background:linear-gradient(180deg,#0c1017,#080a0f);box-shadow:0 26px 60px rgba(0,0,0,.55)}
+  .mock-bar{display:flex;align-items:center;gap:7px;padding:11px 14px;border-bottom:1px solid var(--line);background:rgba(255,255,255,.025)}
+  .dot{width:9px;height:9px;border-radius:50%;background:#2a3040}
+  .dot:nth-child(1){background:#3b4254}
+  .mock-title{margin-left:8px;font-size:11.5px;color:#7c8595;font-family:var(--mono)}
+  .mock-body{padding:16px;display:grid;grid-template-columns:1fr 330px;gap:16px;align-items:start}
+  @media (max-width:760px){.mock-body{grid-template-columns:1fr}.mock-side{display:none}}
+  .mock-rows{display:flex;flex-direction:column;gap:9px}
+  .mrow{display:flex;gap:9px;align-items:flex-start;border:1px solid rgba(255,255,255,.07);background:#0d1016;border-radius:10px;padding:10px}
+  .mthumb{flex:0 0 auto;width:64px;height:41px;border-radius:6px;display:grid;place-items:center;font-size:13px;color:#8fa9f2;
+    background:linear-gradient(135deg,#1d2a45,#131b2b)}
+  .mmain{flex:1;min-width:0}
+  .mrow .t{font-size:12px;font-weight:600;color:#dfe5ef;display:flex;align-items:center;gap:7px}
+  .mrow .s{font-size:10.5px;color:#6f7889;margin-top:3px;line-height:1.5}
+  .badge{font-size:9.5px;font-weight:700;text-transform:uppercase;color:#8fa9f2;background:rgba(91,141,239,.16);
+    border-radius:5px;padding:1px 5px}
+  .mock-side{border:1px solid rgba(255,255,255,.08);border-radius:13px;background:#fff;color:#1f2328;overflow:hidden;
+    box-shadow:0 20px 44px rgba(0,0,0,.45)}
+  .ms-head{padding:9px 12px;border-bottom:1px solid #eceef2;font-size:11px;font-weight:700;display:flex;justify-content:space-between}
+  .ms-set{padding:8px 12px;background:#f7f8fa;border-bottom:1px solid #eceef2;font-size:10px;color:#5b636e;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+  .ms-set b{border:1px solid #dfe3ea;border-radius:6px;padding:2px 6px;background:#fff;font-weight:500}
+  .ms-item{padding:9px 12px}
+  .ms-item .a{font-size:11px;font-weight:700;color:#1f2328}
+  .ms-item .b{font-size:9.5px;color:#8a929e;margin-top:2px}
+
+  /* ---------- 区块 ---------- */
+  .block{margin:44px 0 0}
+  h2{font-size:19.5px;margin:0 0 16px;font-weight:700;letter-spacing:.2px;display:flex;align-items:center;gap:9px}
+  h2::before{content:"";width:4px;height:18px;border-radius:2px;background:linear-gradient(180deg,var(--blue),var(--pur))}
+  h3{font-size:14.5px;margin:0 0 6px;font-weight:650}
+  p{margin:0 0 10px;color:#c3cad6;font-size:14px}
+  p.dim{color:var(--dim);font-size:13px}
+  .grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+  @media (max-width:720px){.grid{grid-template-columns:1fr}}
+  .card{border:1px solid var(--line);border-radius:13px;background:linear-gradient(180deg,var(--card),var(--card2));padding:15px 16px}
+  .card p{margin:0;color:var(--dim);font-size:12.8px;line-height:1.7}
+  .steps{counter-reset:s;display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+  @media (max-width:720px){.steps{grid-template-columns:1fr}}
+  .step{position:relative;border:1px solid var(--line);border-radius:13px;background:var(--card2);padding:16px 15px 15px}
+  .step::before{counter-increment:s;content:counter(s);position:absolute;top:-11px;left:15px;width:24px;height:24px;border-radius:8px;
+    display:grid;place-items:center;font:700 12px/1 var(--mono);color:#fff;background:linear-gradient(135deg,var(--blue),var(--pur))}
+  .step b{display:block;font-size:13.5px;margin:4px 0 5px}
+  .step span{font-size:12.5px;color:var(--dim);line-height:1.7}
+  .step a{color:#9fb4e8;text-decoration:none;border-bottom:1px dashed rgba(159,180,232,.5)}
+  table{width:100%;border-collapse:collapse;font-size:13px;margin:6px 0 4px}
+  th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line)}
+  th{color:#a4adbe;font-weight:600;font-size:12px;background:rgba(255,255,255,.03)}
+  td code{font-family:var(--mono);font-size:12px;color:#9fb4e8;background:rgba(91,141,239,.12);border-radius:4px;padding:1px 5px}
+  .note{border:1px solid rgba(240,195,126,.26);background:rgba(240,195,126,.08);color:#f0c37e;
+    border-radius:11px;padding:11px 14px;font-size:12.5px;line-height:1.75;margin:12px 0 0}
+  .note b{color:#ffd79a}
+  details{border:1px solid var(--line);border-radius:11px;background:var(--card2);padding:12px 14px;margin:0 0 9px}
+  details summary{cursor:pointer;font-size:13.5px;font-weight:600;color:#dfe5ef}
+  details p{margin:8px 0 0;color:var(--dim);font-size:12.8px}
+  code.inline{font-family:var(--mono);font-size:12px;color:#9fb4e8;background:rgba(91,141,239,.12);border-radius:4px;padding:1px 5px}
+
+  /* ---------- 手动复制面板 ---------- */
+  .panel{position:fixed;inset:0;display:none;place-items:center;background:rgba(4,6,10,.72);backdrop-filter:blur(6px);z-index:70;padding:22px}
+  .panel.on{display:grid}
+  .panel-box{width:min(820px,100%);max-height:86vh;display:flex;flex-direction:column;background:#0d1119;border:1px solid var(--line);border-radius:16px;overflow:hidden;box-shadow:0 30px 70px rgba(0,0,0,.6)}
+  .panel-head{display:flex;align-items:center;justify-content:space-between;padding:14px 16px;border-bottom:1px solid var(--line)}
+  .panel-head h3{margin:0;font-size:14.5px}
+  .panel-tip{padding:10px 16px;font-size:12px;color:var(--dim2);border-bottom:1px solid var(--line)}
+  .panel-tip b{color:#9fb4e8}
+  #manualText{flex:1;min-height:320px;resize:none;border:0;outline:0;background:#080b11;color:#b6c7e6;
+    font:12px/1.6 var(--mono);padding:14px 16px;white-space:pre;overflow:auto}
+  .panel-foot{display:flex;justify-content:flex-end;gap:10px;padding:12px 16px;border-top:1px solid var(--line)}
+
+  .toast{position:fixed;left:50%;bottom:28px;transform:translate(-50%,16px);opacity:0;transition:.22s;
+    background:#111418;color:#e8ecf3;border:1px solid rgba(255,255,255,.14);border-radius:11px;padding:10px 16px;
+    font-size:13px;z-index:90;pointer-events:none;max-width:80vw}
+  .toast.on{opacity:1;transform:translate(-50%,0)}
+
+  footer{margin-top:52px;padding-top:18px;border-top:1px solid var(--line);color:var(--dim2);font-size:12px;line-height:1.8}
+  footer code{font-family:var(--mono);font-size:11.5px;color:#8fa9f2}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="hero">
+    <div class="brand">
+      <div class="logo">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="2.5" y="5" width="19" height="14" rx="3"/><path d="M10 9.5l5 2.5-5 2.5z"/>
+        </svg>
+      </div>
+      <h1>X 福利鉴 · 头像评分 (FLHUNT) <span class="ver">v1.2.0</span></h1>
+    </div>
+    <p class="tag">进入用户主页自动查一次福利鉴评分，头像挂彩色分数徽标，主页里给出完整报告。</p>
+    <div class="meta-row">
+      <span class="chip">x.com</span>
+      <span class="chip">document-start</span>
+      <span class="chip">GM_xmlhttpRequest · GM_getValue · GM_setValue · GM_deleteValue · GM_listValues</span>
+      <span class="chip">26 KB · 单文件</span>
+      <span class="chip">flj.info 数据</span>
+      <span class="chip">1 小时缓存</span>
+      <span class="chip">头像分数徽标</span>
+      <span class="chip">报告卡片</span>
+    </div>
+    <div class="actions">
+      <button id="btnInstall" class="btn primary" type="button">
+        <svg viewBox="0 0 24 24"><path d="M12 4.5v9"/><path d="M8.5 10L12 13.5 15.5 10"/><path d="M4.5 15.5v3a1.5 1.5 0 001.5 1.5h12a1.5 1.5 0 001.5-1.5v-3"/></svg>
+        <span class="lbl">安装脚本</span>
+      </button>
+      <button id="btnCopy" class="btn" type="button">
+        <svg viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11" height="11" rx="2.5"/><path d="M15.5 5.5h-8a2 2 0 00-2 2v8"/></svg>
+        <span class="lbl">复制脚本</span>
+      </button>
+      <button id="btnDownload" class="btn" type="button">
+        <svg viewBox="0 0 24 24"><path d="M12 4v10"/><path d="M8 10.5l4 4 4-4"/><path d="M5 19h14"/></svg>
+        <span class="lbl">下载 .user.js</span>
+      </button>
+    </div>
+    <p class="hint" id="installHint">
+      点「安装脚本」会在新标签请求同目录的 <code>xdk-flj-score.user.js</code>，Tampermonkey / Violentmonkey 会接管并弹出安装页。
+      用 <code>file://</code> 打开也照样能装——只要在管理器里开启了「允许访问文件网址」；没被接管时会提示你点「复制脚本」手动安装。
+    </p>
+  </header>
+
+  <section class="mock" aria-label="面板示意">
+    <div class="mock-bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span>
+      <span class="mock-title">x.com</span></div>
+    <div class="mock-body">
+      <div class="mock-rows">
+        <div class="mrow"><span class="mthumb">✕</span><div class="mmain">
+        <div class="t"><span class="badge">x.com</span>进主页才查</div>
+        <div class="s">只在进入某个用户主页时检测一次（评分 / 标签 / 账户评价 / 他人评论），不在信息流里乱</div></div></div>
+        <div class="mrow"><span class="mthumb">✕</span><div class="mmain">
+        <div class="t"><span class="badge">x.com</span>结果缓存 1 小时</div>
+        <div class="s">同一用户 1 小时内不重复请求，缓存命中直接渲染，省请求也省时间。</div></div></div>
+        <div class="mrow"><span class="mthumb">✕</span><div class="mmain">
+        <div class="t"><span class="badge">x.com</span>头像分数徽标</div>
+        <div class="s">之后该用户头像右下角跟着彩色分数徽标（0–200 分），信息流首屏也能看到。</div></div></div>
+        <div class="mrow"><span class="mthumb">✕</span><div class="mmain">
+        <div class="t"><span class="badge">x.com</span>主页报告卡片</div>
+        <div class="s">主页里直接附上完整报告（评分明细 + 账户评价 + 他人评论，带检测时间），可刷新、可折叠；</div></div></div>
+      </div>
+      <div class="mock-side" aria-hidden="true">
+        <div class="ms-head"><span>X 福利鉴 · 头像评分 (FLHUNT)</span><span style="color:#98a1b0;font-weight:500">v1.2.0</span></div>
+        <div class="ms-set">站点 <b>x.com</b> <b>document-start</b></div>
+        <div class="ms-set" style="border-top:0;padding-top:0;color:#8a929e">单文件 26 KB · 无外部依赖</div>
+        <div class="ms-item">
+          <div class="a">安装后自动生效</div>
+          <div class="b">无需设置，打开 x.com 即按说明工作</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="block">
+    <h2>它能做什么</h2>
+    <div class="grid">
+      <div class="card"><h3>进主页才查</h3><p>只在进入某个用户主页时检测一次（评分 / 标签 / 账户评价 / 他人评论），不在信息流里乱查，不拖慢页面。</p></div>
+      <div class="card"><h3>结果缓存 1 小时</h3><p>同一用户 1 小时内不重复请求，缓存命中直接渲染，省请求也省时间。</p></div>
+      <div class="card"><h3>头像分数徽标</h3><p>之后该用户头像右下角跟着彩色分数徽标（0–200 分），信息流首屏也能看到。</p></div>
+      <div class="card"><h3>主页报告卡片</h3><p>主页里直接附上完整报告（评分明细 + 账户评价 + 他人评论，带检测时间），可刷新、可折叠；折叠后在头像右侧菜单按钮前显示同尺寸圆圈分数，点击展开。</p></div>
+      <div class="card"><h3>安静不打扰</h3><p>未收录 / 受限账号什么都不显示；查询由进主页触发，MutationObserver 去抖扫描，不给页面添卡顿。</p></div>
+    </div>
+  </section>
+
+  <section class="block">
+    <h2>三步用起来</h2>
+    <div class="steps">
+      <div class="step"><b>装好脚本</b><span>安装后打开 x.com，脚本需要 <code class="inline">GM_xmlhttpRequest</code> 权限访问 flj.info。</span></div>
+      <div class="step"><b>进入用户主页</b><span>点进任意用户主页，脚本自动检测一次并缓存结果。</span></div>
+      <div class="step"><b>看分数与报告</b><span>头像右下角出现分数徽标，主页里有完整报告卡片，可折叠 / 展开、可刷新。</span></div>
+    </div>
+  </section>
+
+  <section class="block">
+    <h2>使用说明</h2>
+    <table>
+      <thead><tr><th>项目</th><th>说明</th></tr></thead>
+      <tbody>
+        <tr><td><code>生效站点</code></td><td>x.com（*://*.x.com/*、*://x.com/*、*://*.twitter.com/*、*://twitter.com/*）</td></tr>
+        <tr><td><code>运行时机</code></td><td>document-start</td></tr>
+        <tr><td><code>所需权限</code></td><td>GM_xmlhttpRequest、GM_getValue、GM_setValue、GM_deleteValue、GM_listValues</td></tr>
+        <tr><td><code>文件</code></td><td>xdk-flj-score.user.js · 26 KB · 单文件零依赖</td></tr>
+      </tbody>
+    </table>
+    <div class="note"><b>数据说明：</b>数据来自 flj.info（基于 Grok 的综合判断），仅供参考，不构成任何结论。未收录或受限账号不显示任何内容；查询只在进入主页时触发，不会在信息流里批量请求。</div>
+  </section>
+
+  <section class="block">
+    <h2>常见问题</h2>
+    <details><summary>为什么有的账号没有分数？</summary><p>该账号未被 flj.info 收录或处于受限状态，脚本按设计什么都不显示。</p></details>
+    <details><summary>分数多久更新一次？</summary><p>同一用户 1 小时内用缓存；主页报告卡片里可以手动刷新重新检测。</p></details>
+    <details><summary>会拖慢页面吗？</summary><p>不会。只在进主页时查一次，MutationObserver 做了去抖，缓存命中不再发请求。</p></details>
+  </section>
+
+  <footer>
+    单文件脚本 <code>xdk-flj-score.user.js</code> · v1.2.0 · XDesk ·
+    本页与脚本放在同一目录时，「安装脚本」会交给脚本管理器完成安装；单独拷走本页也能复制或下载脚本。
+  </footer>
+</div>
+
+<div class="panel" id="manual" role="dialog" aria-modal="true" aria-labelledby="manualTitle">
+  <div class="panel-box">
+    <div class="panel-head">
+      <h3 id="manualTitle">手动安装</h3>
+      <button class="btn" type="button" style="height:32px;padding:0 12px;font-size:12.5px" id="manualClose">关闭</button>
+    </div>
+    <div class="panel-tip">在脚本管理器里新建脚本 → 全选删除默认内容 → 粘贴下面全文 → 保存。也可直接点<b>复制</b>。</div>
+    <textarea id="manualText" readonly spellcheck="false" aria-label="脚本源码"></textarea>
+    <div class="panel-foot">
+      <button class="btn" type="button" style="height:36px;font-size:13px" id="manualDownload">下载文件</button>
+      <button class="btn primary" type="button" style="height:36px;font-size:13px" id="manualCopy">复制全部</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script id="userscript" type="text/plain">
+// ==UserScript==
+// @name         X 福利鉴 · 头像评分 (FLHUNT)
+// @namespace    xdesk.flj
+// @version      1.2.0
+// @description  接入 flj.info（福利鉴 / FLHUNT）：只在进入某用户主页时检测一次（评分 / 标签 / 账户评价 / 他人评论），结果缓存 1 小时；之后该用户头像右下角都会跟着彩色分数徽标（0-200 分，含信息流首屏）。主页里直接附上完整报告卡片（评分明细 + 账户评价 + 他人评论，带检测时间，可刷新、可折叠——折叠后在头像右侧菜单按钮前显示同尺寸圆圈分数，点击展开）。未收录 / 受限账号什么都不显示。查询只由进主页触发、缓存命中直接渲染、MutationObserver 去抖扫描，不给页面添卡顿。数据来自 flj.info（基于 Grok 的综合判断，仅供参考）。
+// @author       XDesk
+// @match        *://*.x.com/*
+// @match        *://x.com/*
+// @match        *://*.twitter.com/*
+// @match        *://twitter.com/*
+// @run-at       document-start
+// @grant        GM_xmlhttpRequest
+// @grant        GM_getValue
+// @grant        GM_setValue
+// @grant        GM_deleteValue
+// @grant        GM_listValues
+// @connect      flj.info
+// ==/UserScript==
+
+(function () {
+  'use strict';
+  if (window.__xdkFljScore) return;
+  window.__xdkFljScore = true;
+  if (window.top !== window.self) return;      /* 只服务顶层页面 */
+
+  var doc = document;
+  var VERIFY_API = 'https://flj.info/api/verify?username=';
+  var COMMENTS_API = 'https://flj.info/api/comments?username=';
+  var TTL = 60 * 60 * 1000;                    /* 检测结果缓存 1 小时（与官方 FLHUNT 插件一致） */
+  var TTL_SOFT = 10 * 60 * 1000;               /* 超时/网络失败软缓存 10 分钟 */
+  var MAX_CONCURRENT = 2;
+
+  var RESERVED = { home: 1, explore: 1, notifications: 1, messages: 1, search: 1, settings: 1, bookmarks: 1, premium: 1, compose: 1, login: 1, logout: 1, signup: 1, i: 1, intent: 1, share: 1, hashtag: 1, tos: 1, privacy: 1, jobs: 1, download: 1, account: 1, about: 1, help: 1, lists: 1, communities: 1 };
+
+  /* ---------- 样式 ---------- */
+  var style = doc.createElement('style');
+  style.id = 'xdk-flj-style';
+  style.textContent = [
+    /* 头像右下角分数徽标 */
+    '[data-xdk-flj-badge]{position:absolute;right:-3px;bottom:-3px;min-width:18px;height:13px;padding:0 3px;border-radius:7px;font:700 9px/13px -apple-system,BlinkMacSystemFont,"PingFang SC","HarmonyOS Sans SC",sans-serif;text-align:center;pointer-events:none;z-index:5;letter-spacing:0;box-sizing:border-box}',
+    /* 主页报告卡片 */
+    '[data-xdk-flj-card]{border:1px solid rgba(128,128,128,.35);border-radius:14px;margin:8px 12px 12px;padding:10px 14px 8px;font:400 13.5px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC","HarmonyOS Sans SC","Microsoft YaHei",sans-serif;color:inherit;box-sizing:border-box}',
+    '[data-xdk-flj-card] .hd{display:flex;align-items:center;gap:8px;flex-wrap:wrap}',
+    '[data-xdk-flj-card] .lg{font-weight:800;font-size:13px;opacity:.85}',
+    '[data-xdk-flj-card] .sc{font-weight:800;font-size:20px;line-height:1}',
+    '[data-xdk-flj-card] .of{font-size:11px;font-weight:600;opacity:.55}',
+    '[data-xdk-flj-card] .lb{font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px}',
+    '[data-xdk-flj-card] .meta{margin-left:auto;font-size:11.5px;opacity:.6;text-align:right}',
+    '[data-xdk-flj-card] .tags{margin-top:6px;display:flex;flex-wrap:wrap;gap:4px}',
+    '[data-xdk-flj-card] .tag{font-size:11px;line-height:1;padding:3px 8px;border-radius:999px}',
+    '[data-xdk-flj-card] .sec{margin-top:8px}',
+    '[data-xdk-flj-card] .st{font-size:12px;font-weight:700;opacity:.75}',
+    '[data-xdk-flj-card] .ev{margin:4px 0 0;white-space:pre-wrap;word-break:break-word;overflow:hidden;display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;cursor:pointer}',
+    '[data-xdk-flj-card] .ev.open{-webkit-line-clamp:unset}',
+    '[data-xdk-flj-card] .cm{margin-top:6px;padding-top:6px;border-top:1px dashed rgba(128,128,128,.25)}',
+    '[data-xdk-flj-card] .cm:first-of-type{border-top:0}',
+    '[data-xdk-flj-card] .cc{display:inline-block;font-size:10.5px;font-weight:700;padding:1px 6px;border-radius:6px;background:rgba(128,128,128,.14);margin-right:5px;vertical-align:1px}',
+    '[data-xdk-flj-card] .ct{display:inline;word-break:break-word;cursor:pointer}',
+    '[data-xdk-flj-card] .cmx{margin-top:3px;font-size:11px;opacity:.55}',
+    '[data-xdk-flj-card] .ft{margin-top:8px;font-size:10.5px;opacity:.5}',
+    '[data-xdk-flj-card] .ld{margin-top:6px;font-size:12.5px;opacity:.6}',
+    '[data-xdk-flj-card] .acts{margin-top:9px;display:flex;justify-content:flex-end;gap:6px}',
+    '[data-xdk-flj-card] .abtn{font-size:11px;font-weight:600;padding:4px 11px;border-radius:999px;border:1px solid rgba(128,128,128,.45);background:transparent;color:inherit;cursor:pointer;font-family:inherit;-webkit-tap-highlight-color:transparent;touch-action:manipulation}',
+    '[data-xdk-flj-card] .abtn:active{background:rgba(128,128,128,.15)}',
+    '[data-xdk-flj-card] .ts{font-size:10px;opacity:.55;margin-left:8px;font-weight:400}',
+    /* 折叠态：头像右侧、菜单按钮前的同尺寸圆圈分数 */
+    '[data-xdk-flj-fold]{border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font:800 15px/1 -apple-system,BlinkMacSystemFont,"PingFang SC","HarmonyOS Sans SC",sans-serif;color:#fff;cursor:pointer;border:0;padding:0;flex:none;-webkit-tap-highlight-color:transparent;user-select:none;vertical-align:middle;box-shadow:0 1px 5px rgba(0,0,0,.3)}'
+  ].join('\n');
+  (doc.head || doc.documentElement).appendChild(style);
+
+  /* ---------- 缓存 ---------- */
+  var KEY = 'flj:c:';
+  function readCache(h) {
+    try {
+      var raw = GM_getValue(KEY + h, null);
+      if (!raw) return null;
+      var d = typeof raw === 'string' ? JSON.parse(raw) : raw;
+      if (!d || typeof d.ts !== 'number') return null;
+      if (Date.now() - d.ts > (d.soft ? TTL_SOFT : TTL)) { try { GM_deleteValue(KEY + h); } catch (e) {} return null; }
+      return d;
+    } catch (e) { return null; }
+  }
+  function writeCache(h, d) { try { GM_setValue(KEY + h, d); } catch (e) {} }
+  try {
+    (GM_listValues() || []).forEach(function (k) {
+      if (k.indexOf(KEY) !== 0) return;
+      try {
+        var d = GM_getValue(k, null);
+        d = typeof d === 'string' ? JSON.parse(d) : d;
+        if (!d || typeof d.ts !== 'number' || Date.now() - d.ts > (d.soft ? TTL_SOFT : TTL)) GM_deleteValue(k);
+      } catch (e) { try { GM_deleteValue(k); } catch (e2) {} }
+    });
+  } catch (e) {}
+
+  /* ---------- 主题 / 颜色 ---------- */
+  var dark = null;
+  function isDark() {
+    if (dark === null) {
+      try {
+        var c = getComputedStyle(doc.body).backgroundColor || '';
+        var m = /^rgba?\(([^)]+)\)/.exec(c);
+        if (m) { var p = m[1].split(','); dark = (0.299 * parseFloat(p[0]) + 0.587 * parseFloat(p[1]) + 0.114 * parseFloat(p[2])) / 255 < 0.5; }
+        else dark = false;
+      } catch (e) { dark = false; }
+    }
+    return dark;
+  }
+  function scoreColor(s) {
+    if (s >= 80) return '#22c55e';
+    if (s >= 60) return '#eab308';
+    if (s >= 40) return '#f97316';
+    return '#ef4444';
+  }
+  function scoreLabel(s) {
+    if (s >= 80) return '较为可信';
+    if (s >= 40) return '存在风险';
+    return '高风险预警';
+  }
+  var TAG_TXT = { stolen_photo: '🚨 盗图', fake_gender: '🚨 假女', scam: '🚨 诈骗', impersonation: '🚨 冒充',
+                  recommended: '✅ 推荐', verified_real: '✅ 真实', praised: '✅ 好评', trusted: '✅ 可信' };
+  function chip(text, color) {
+    return '<span class="tag" style="color:' + color + ';background:' + color + '22">' + text + '</span>';
+  }
+
+  /* ---------- 主页检测（只有进主页才发请求） ---------- */
+  var inflight = {}, active = 0, queue = [];
+
+  function profileHandle() {
+    var m = /^\/([A-Za-z0-9_]{1,20})\/?$/.exec(location.pathname);
+    if (!m) return '';
+    var h = m[1].toLowerCase();
+    return RESERVED[h] ? '' : h;
+  }
+
+  function checkProfile() {
+    var h = profileHandle();
+    if (!h) return;
+    var c = readCache(h);
+    if (c) { renderCard(h, c); return; }
+    if (inflight[h]) return;
+    inflight[h] = 1;
+    queue.push(h);
+    pump();
+  }
+
+  function pump() {
+    while (active < MAX_CONCURRENT && queue.length) {
+      var h = queue.shift();
+      active++;
+      request(h);
+    }
+  }
+  function finish(h) { active--; delete inflight[h]; pump(); }
+
+  function request(h) {
+    var pending = 2, vdata = null, cdata = null, failed = false;
+    var done = function () {
+      if (--pending > 0) return;
+      var data;
+      if (failed && !vdata) {                       /* 请求失败/超时：软失败缓存 10 分钟，不反复打 */
+        if (!readCache(h)) writeCache(h, { m: 1, soft: 1, ts: Date.now() });
+        data = readCache(h) || { m: 1 };
+      } else if (vdata && typeof vdata.score === 'number') {
+        data = {
+          s: vdata.score,
+          neg: vdata.negative_tags || [],
+          pos: vdata.positive_tags || [],
+          acct: (vdata.score_detail && vdata.score_detail.account_tags) || [],
+          ct: vdata.content_tags || [],
+          ev: (vdata.user_eval_i18n && vdata.user_eval_i18n.zh) || vdata.user_eval || (vdata.score_detail && vdata.score_detail.detail) || '',
+          meta: {
+            city: (vdata.active_cities && vdata.active_cities.join('/')) || vdata.city || '',
+            region: vdata.region || '',
+            th: !!vdata.has_threshold, off: !!vdata.is_offline, fs: !!vdata.is_fushi,
+            followers: vdata.followers || 0, tweets: vdata.tweets || 0,
+            age: vdata.account_age_years || 0, searches: vdata.search_count || 0,
+            welfare: !!vdata.is_welfare, gender: vdata.gender || ''
+          },
+          c: (cdata && cdata.length ? cdata.slice(0, 5) : []),
+          cn: (cdata && cdata.length) || 0,
+          ts: Date.now()
+        };
+        writeCache(h, data);
+      } else {
+        /* 未收录（turnstile 403）/ restricted 受限账号 → 视为没有，不显示任何东西 */
+        data = { m: 1, ts: Date.now() };
+        writeCache(h, data);
+      }
+      applyTo(h, data);
+      renderCard(h, data);
+      finish(h);
+    };
+    GM_xmlhttpRequest({
+      method: 'GET', url: VERIFY_API + encodeURIComponent(h) + '&lang=zh&source=flhunt',
+      timeout: 10000, anonymous: true, headers: { 'Accept': 'application/json' },
+      onload: function (res) {
+        try { vdata = JSON.parse(res.responseText); } catch (e) { vdata = null; }
+        if (!(res.status === 200 && vdata)) vdata = null;
+        done();
+      },
+      onerror: function () { failed = true; done(); },
+      ontimeout: function () { failed = true; done(); }
+    });
+    GM_xmlhttpRequest({
+      method: 'GET', url: COMMENTS_API + encodeURIComponent(h),
+      timeout: 10000, anonymous: true, headers: { 'Accept': 'application/json' },
+      onload: function (res) {
+        try { cdata = JSON.parse(res.responseText); } catch (e) { cdata = null; }
+        if (!Array.isArray(cdata)) cdata = null;
+        done();
+      },
+      onerror: function () { done(); },
+      ontimeout: function () { done(); }
+    });
+  }
+
+  /* ---------- 头像徽标：只为已检测过的 handle 挂徽标，不主动查时间线 ---------- */
+  function badgeNode(a, data) {
+    var b = a.querySelector('[data-xdk-flj-badge]');
+    if (!b) {
+      try { if (getComputedStyle(a).position === 'static') a.style.position = 'relative'; } catch (e) {}
+      b = doc.createElement('span');
+      b.setAttribute('data-xdk-flj-badge', '');
+      a.appendChild(b);
+    }
+    var tip = '福利鉴评分 ' + data.s + '/200 · ' + scoreLabel(data.s);
+    if (data.neg && data.neg.length) tip += ' · ' + data.neg.join('/');
+    b.title = tip;
+    b.textContent = String(data.s);
+    b.style.color = scoreColor(data.s);
+    try { b.style.boxShadow = '0 0 0 1.5px ' + (getComputedStyle(doc.body).backgroundColor || '#fff'); } catch (e) {}
+    a.setAttribute('data-xdk-flj', 'y');
+  }
+
+  function applyTo(h, data) {
+    var nodes = doc.querySelectorAll('a[data-xdk-flj-h="' + h + '"]');
+    for (var i = 0; i < nodes.length; i++) {
+      var a = nodes[i];
+      if (data && !data.m && typeof data.s === 'number') badgeNode(a, data);
+      else a.setAttribute('data-xdk-flj', 'n');
+    }
+  }
+
+  var SKIP = '[data-xdk-dy-rail],[data-xdk-fsinfo],[data-xdk-profveil],[data-xdk-sel-backdrop],[data-xdk-flj-skip]';
+  function scan() {
+    var imgs;
+    try { imgs = doc.querySelectorAll('a[href^="/"] img[src*="profile_images"]'); } catch (e) { return; }
+    var h0 = profileHandle();
+    for (var i = 0; i < imgs.length; i++) {
+      var a = imgs[i].closest('a[href]');
+      if (!a || a.getAttribute('data-xdk-flj')) continue;
+      if (a.closest(SKIP)) { a.setAttribute('data-xdk-flj', 'skip'); continue; }
+      var href = (a.getAttribute('href') || '').split('?')[0].split('#')[0];
+      var m = /^\/([A-Za-z0-9_]{1,20})\/?$/.exec(href);
+      if (!m) { a.setAttribute('data-xdk-flj', 'skip'); continue; }
+      var h = m[1].toLowerCase();
+      a.setAttribute('data-xdk-flj-h', h);
+      var img = a.querySelector('img');
+      try { var r = img ? img.getBoundingClientRect() : { width: 40 }; if (r.width && r.width < 22) { a.setAttribute('data-xdk-flj', 's'); continue; } } catch (e) {}
+      var c = readCache(h);
+      if (c) { applyOne(a, c); continue; }       /* 已检测过的 handle：徽标跟随（含首屏/时间线） */
+      a.setAttribute('data-xdk-flj', h === h0 ? 'w' : 'u');   /* w=当前主页待检测 u=未检测不查 */
+    }
+    checkProfileCard();                        /* 不在主页时顺带清理折叠圆圈 */
+    if (h0) checkProfile();
+  }
+
+  function applyOne(a, data) {
+    if (data && !data.m && typeof data.s === 'number') badgeNode(a, data);
+    else a.setAttribute('data-xdk-flj', 'n');
+  }
+
+  /* ---------- 主页报告卡片 ---------- */
+  var cardHandle = '';
+  function cardSpot() {
+    var lists = doc.querySelectorAll('[role="tablist"]');
+    for (var i = 0; i < lists.length; i++) {
+      var t = lists[i].textContent || '';
+      if (t.indexOf('帖子') < 0 && !/Posts/i.test(t)) continue;
+      var sticky = lists[i].closest('div[class*="sticky"]') || lists[i].parentElement;
+      var host = sticky ? sticky.parentElement : null;
+      if (host && sticky) return { host: host, before: sticky };
+    }
+    return null;
+  }
+  function checkProfileCard() {
+    var h = profileHandle();
+    if (!h) { removeFoldBadge(); return; }
+    var c = readCache(h);
+    if (c && !c.m && c.fold) {                   /* 折叠态：头像右侧菜单按钮前的圆圈分数，不插卡片 */
+      removeCard();
+      ensureFoldBadge(h, c);
+      cardHandle = h;
+      return;
+    }
+    removeFoldBadge();
+    var spot = cardSpot();
+    if (!spot) return;
+    var card = spot.host.querySelector('[data-xdk-flj-card]');
+    if (card && cardHandle === h) return;
+    if (card) { try { card.remove(); } catch (e) {} cardHandle = ''; }
+    if (c && !c.m) { spot.host.insertBefore(buildCard(h, c), spot.before); cardHandle = h; }
+    else if (c) { cardHandle = h; }              /* 未收录 / 受限：什么都不放 */
+    else if (inflight[h]) {
+      var ld = doc.createElement('div');
+      ld.setAttribute('data-xdk-flj-card', '');
+      ld.innerHTML = '<div class="ld">福利鉴 · 正在检测 @' + escapeHtml(h) + ' …</div>';
+      spot.host.insertBefore(ld, spot.before);
+      cardHandle = h;
+    }
+  }
+  function removeCard() {
+    var c = document.querySelector('[data-xdk-flj-card]');
+    if (c) { try { c.remove(); } catch (e) {} }
+  }
+  /* 折叠圆圈：放在头像右侧的「…」菜单按钮前面，尺寸与菜单按钮一致。
+   * 用 DOM 位置（资料头部区域 = sticky 标签栏之前的兄弟节点）锁定头部按钮，
+   * 避免滚动后误抓时间线里推文的「更多」按钮 */
+  function menuBtnOnProfile() {
+    /* 资料头部在 sticky 标签栏的「上一级兄弟」里：sticky.parent 的 previousElementSibling 链，
+     * 最多往上爬 2 级，避免误抓时间线里推文的「更多」按钮 */
+    var a = null;
+    if (cardSpot() && cardSpot().before) a = cardSpot().before;
+    for (var up = 0; a && up < 2; up++) {
+      var sib = a.previousElementSibling;
+      while (sib) {
+        var bs = sib.querySelectorAll('button[aria-label="更多"],button[aria-label="More"]');
+        if (bs.length) {
+          var b = bs[bs.length - 1];
+          var r = b.getBoundingClientRect();
+          if (r.width > 0 && r.width < 80) return b;
+        }
+        sib = sib.previousElementSibling;
+      }
+      a = a.parentElement;
+    }
+    var all = doc.querySelectorAll('button[aria-label="更多"],button[aria-label="More"]');
+    for (var i = 0; i < all.length; i++) {
+      var r2 = all[i].getBoundingClientRect();
+      if (r2.width > 0 && r2.width < 80 && r2.top > -60 && r2.top < 420) return all[i];
+    }
+    return null;
+  }
+  function ensureFoldBadge(h, d) {
+    var btn = menuBtnOnProfile();
+    var el = doc.querySelector('[data-xdk-flj-fold]');
+    if (btn) {
+      if (el && el.nextElementSibling !== btn) { try { el.remove(); } catch (e) {} el = null; }
+      if (!el) {
+        el = doc.createElement('button');
+        el.type = 'button';
+        el.setAttribute('data-xdk-flj-fold', '');
+        el.addEventListener('click', function (e) {
+          e.preventDefault(); e.stopPropagation();
+          expandProfile(h);
+        });
+        try {
+          var r = btn.getBoundingClientRect();
+          var size = Math.max(28, Math.round(r.width || 36));
+          el.style.width = size + 'px';
+          el.style.height = Math.max(28, Math.round(r.height || size)) + 'px';
+          var g = getComputedStyle(btn.parentElement).columnGap;
+          if (!g || g === 'normal' || parseFloat(g) === 0) el.style.marginRight = '8px';
+        } catch (e) {}
+        try { btn.parentElement.insertBefore(el, btn); } catch (e) { doc.body.appendChild(el); }
+      }
+    } else {
+      /* 兜底：找不到菜单按钮就挂到主页大头像右下角 */
+      var img = null, bw = 0;
+      var imgs = doc.querySelectorAll('img[src*="profile_images"]');
+      for (var i = 0; i < imgs.length; i++) {
+        var rr = imgs[i].getBoundingClientRect();
+        if (rr.width > bw && rr.top > 40 && rr.top < 950) { bw = rr.width; img = imgs[i]; }
+      }
+      if (!img || bw < 56) { if (el) { try { el.remove(); } catch (e) {} } return; }
+      var host2 = img.parentElement;
+      if (!host2) return;
+      if (el && el.parentElement !== host2) { try { el.remove(); } catch (e) {} el = null; }
+      if (!el) {
+        el = doc.createElement('button');
+        el.type = 'button';
+        el.setAttribute('data-xdk-flj-fold', '');
+        el.addEventListener('click', function (e) {
+          e.preventDefault(); e.stopPropagation();
+          expandProfile(h);
+        });
+        el.style.width = '44px'; el.style.height = '44px';
+        el.style.position = 'absolute'; el.style.right = '-4px'; el.style.bottom = '-4px';
+        try { if (getComputedStyle(host2).position === 'static') host2.style.position = 'relative'; } catch (e) {}
+        host2.appendChild(el);
+      }
+    }
+    el.title = '福利鉴评分 ' + d.s + '/200（' + scoreLabel(d.s) + '）· 点击展开报告';
+    el.textContent = String(d.s);
+    el.style.background = scoreColor(d.s);
+    el.style.boxShadow = '0 1px 5px rgba(0,0,0,.3)';
+  }
+  function removeFoldBadge() {
+    var el = doc.querySelector('[data-xdk-flj-fold]');
+    if (el) { try { el.remove(); } catch (e) {} }
+  }
+  function foldProfile(h) {
+    var c = readCache(h);
+    if (c && !c.m) { c.fold = 1; writeCache(h, c); }
+    removeCard();
+    cardHandle = h;
+    checkProfileCard();
+  }
+  function expandProfile(h) {
+    var c = readCache(h);
+    if (c) { delete c.fold; writeCache(h, c); }
+    removeFoldBadge();
+    checkProfileCard();
+    if (!readCache(h)) checkProfile();
+  }
+  function refreshProfile(h) {
+    if (inflight[h]) return;
+    var spot = cardSpot();
+    if (spot) {
+      removeCard();
+      var ld = doc.createElement('div');
+      ld.setAttribute('data-xdk-flj-card', '');
+      ld.innerHTML = '<div class="ld">福利鉴 · 正在重新检测 @' + escapeHtml(h) + ' …</div>';
+      spot.host.insertBefore(ld, spot.before);
+      cardHandle = h;
+    }
+    inflight[h] = 1;
+    queue.push(h);
+    pump();
+  }
+
+  function fmtCount(n) {
+    if (n == null) return '';
+    if (n >= 10000) return (Math.round(n / 1000) / 10) + '万';
+    return String(n);
+  }
+  function escapeHtml(s) {
+    return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+  function buildCard(h, d) {
+    var el = doc.createElement('div');
+    el.setAttribute('data-xdk-flj-card', '');
+    var col = scoreColor(d.s);
+    var chips = [];
+    (d.neg || []).forEach(function (t) { chips.push(chip(TAG_TXT[t] || ('🚨 ' + t), '#ef4444')); });
+    (d.pos || []).forEach(function (t) { chips.push(chip(TAG_TXT[t] || ('✅ ' + t), '#16a34a')); });
+    (d.acct || []).forEach(function (t) { chips.push(chip(t, '#f97316')); });
+    (d.ct || []).forEach(function (t) { chips.push(chip(t, '#a855f7')); });
+    var meta = [];
+    if (d.meta) {
+      if (d.meta.city) meta.push('📍' + d.meta.city);
+      else if (d.meta.region) meta.push('📍' + d.meta.region);
+      if (d.meta.th) meta.push('🚪门槛');
+      if (d.meta.off) meta.push('线下');
+      if (d.meta.fs) meta.push('风俗');
+      if (d.meta.followers) meta.push(fmtCount(d.meta.followers) + '粉');
+      if (d.meta.age) meta.push(d.meta.age >= 1 ? Math.round(d.meta.age) + '年号' : '新号');
+    }
+    var html = '<div class="hd"><span class="lg">福利鉴</span>' +
+      '<span class="sc" style="color:' + col + '">' + d.s + '<span class="of">/200</span></span>' +
+      '<span class="lb" style="color:' + col + ';background:' + col + '22">' + scoreLabel(d.s) + '</span>' +
+      (meta.length ? '<span class="meta">' + meta.join(' · ') + '</span>' : '') +
+      '</div>';
+    if (chips.length) html += '<div class="tags">' + chips.join('') + '</div>';
+    if (d.ev) html += '<div class="sec"><span class="st">💡 账户评价</span><p class="ev">' + escapeHtml(d.ev) + '</p></div>';
+    if (d.c && d.c.length) {
+      html += '<div class="sec"><span class="st">🗣 他人评价 · 评论' + (d.cn > d.c.length ? '（前 ' + d.c.length + ' / 共 ' + d.cn + ' 条）' : '（' + d.c.length + ' 条）') + '</span>';
+      d.c.forEach(function (cm) {
+        var dt = (cm.created_at || '').slice(5, 10).replace('-', '/');
+        html += '<div class="cm">' +
+          (cm.expose_category ? '<span class="cc">' + escapeHtml(cm.expose_category) + '</span>' : '') +
+          '<span class="ct">' + escapeHtml(cm.content || '') + '</span>' +
+          '<div class="cmx">' + escapeHtml(cm.user_name || '匿名') + ' · ▲' + (cm.upvotes || 0) + ' ▼' + (cm.downvotes || 0) + (dt ? ' · ' + dt : '') + '</div>' +
+          '</div>';
+      });
+      html += '</div>';
+    }
+    html += '<div class="acts">' +
+      '<button type="button" class="abtn" data-xdk-flj-act="refresh">⟳ 刷新</button>' +
+      '<button type="button" class="abtn" data-xdk-flj-act="fold">⌃ 收起</button>' +
+      '</div>';
+    html += '<div class="ft">数据来自 flj.info（@' + escapeHtml(h) + '）· 基于 Grok 的综合判断，仅供参考' +
+      '<span class="ts">检测于 ' + fmtTime(d.ts) + '</span></div>';
+    el.innerHTML = html;
+    /* 折叠的长文本（评价 / 评论）点击展开、再点收起；⟳刷新 / ⌃收起 */
+    el.addEventListener('click', function (e) {
+      var t = e.target;
+      if (!t || !t.closest) return;
+      var act = t.closest('[data-xdk-flj-act]');
+      if (act) {
+        e.preventDefault(); e.stopPropagation();
+        if (act.getAttribute('data-xdk-flj-act') === 'refresh') refreshProfile(h);
+        else foldProfile(h);
+        return;
+      }
+      if (t.classList && (t.classList.contains('ev') || t.classList.contains('ct'))) t.classList.toggle('open');
+    });
+    return el;
+  }
+  function renderCard(h, data) {
+    if (profileHandle() !== h) return;
+    if (data && data.fold) { removeCard(); ensureFoldBadge(h, data); cardHandle = h; return; }
+    removeFoldBadge();
+    var spot = cardSpot();
+    if (!spot) return;
+    var old = spot.host.querySelector('[data-xdk-flj-card]');
+    if (old) { try { old.remove(); } catch (e) {} }
+    if (data && !data.m && typeof data.s === 'number') {
+      spot.host.insertBefore(buildCard(h, data), spot.before);
+      cardHandle = h;
+    } else {
+      cardHandle = h;                            /* 没有就不管 */
+    }
+  }
+  function fmtTime(ts) {
+    try {
+      var d = new Date(ts);
+      var p = function (n) { return n < 10 ? '0' + n : '' + n; };
+      return (d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+    } catch (e) { return ''; }
+  }
+
+  /* ---------- SPA 监听（去抖扫描，不抢主线程） ---------- */
+  var moT = 0;
+  function schedule() {
+    if (moT) return;
+    moT = setTimeout(function () { moT = 0; scan(); }, 120);
+  }
+  try {
+    new MutationObserver(schedule).observe(doc.documentElement, { childList: true, subtree: true });
+  } catch (e) {}
+  setInterval(schedule, 2000);                 /* 兜底巡检 */
+  doc.addEventListener('popstate', schedule, true);
+  schedule();
+
+  /* 调试：window.__xdkFlj = { scan(), cache(handle), profile(), stats() } */
+  window.__xdkFlj = {
+    scan: function () { scan(); return 'ok'; },
+    cache: function (h) { return readCache(String(h || '').toLowerCase()); },
+    profile: function () { return profileHandle(); },
+    stats: function () {
+      var n = 0, y = 0;
+      try {
+        var all = doc.querySelectorAll('a[data-xdk-flj]');
+        n = all.length;
+        for (var i = 0; i < all.length; i++) if (all[i].getAttribute('data-xdk-flj') === 'y') y++;
+      } catch (e) {}
+      return { seen: n, badged: y, inflight: Object.keys(inflight).length, queued: queue.length, active: active, card: cardHandle, folded: !!doc.querySelector('[data-xdk-flj-fold]') };
+    }
+  };
+})();
+
+</script>
+<script>
+(function () {
+  'use strict';
+  var FILE = 'xdk-flj-score.user.js';
+  var srcEl = document.getElementById('userscript');
+  var code = srcEl ? srcEl.textContent.replace(/^\n/, '') : '';
+  var toastEl = document.getElementById('toast');
+  var toastTimer = 0;
+
+  function toast(msg, ms) {
+    toastEl.textContent = msg;
+    toastEl.classList.add('on');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toastEl.classList.remove('on'); }, ms || 2600);
+  }
+
+  function copyText(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(text).then(function () { return true; }, function () { return fallback(); });
+    }
+    return Promise.resolve(fallback());
+    function fallback() {
+      try {
+        var ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        var ok = document.execCommand('copy');
+        ta.remove();
+        return ok;
+      } catch (e) { return false; }
+    }
+  }
+
+  function openManual() {
+    document.getElementById('manualText').value = code;
+    document.getElementById('manual').classList.add('on');
+    setTimeout(function () { document.getElementById('manualText').focus(); }, 30);
+  }
+
+  function closeManual() { document.getElementById('manual').classList.remove('on'); }
+
+  function download() {
+    if (!code) { toast('脚本内容为空'); return; }
+    var blob = new Blob([code], { type: 'text/plain;charset=utf-8' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = FILE;
+    a.rel = 'noopener';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+    toast('已保存 ' + FILE + '，用脚本管理器打开它即可安装');
+  }
+
+  function setBtnLabel(text) {
+    var el = document.querySelector('#btnInstall .lbl');
+    if (el) el.textContent = text;
+  }
+
+  function setHint(html) {
+    var h = document.getElementById('installHint');
+    if (h) h.innerHTML = html;
+  }
+
+  function probe() {
+    if (typeof fetch !== 'function') return Promise.resolve(false);
+    if (!/^https?:$/.test(location.protocol)) return Promise.resolve(false);
+    var url = new URL(FILE, location.href).href;
+    return fetch(url, { method: 'HEAD', cache: 'no-store' }).then(function (r) {
+      return !!(r && r.ok);
+    }, function () { return false; });
+  }
+
+  document.getElementById('btnCopy').addEventListener('click', function () {
+    copyText(code).then(function (ok) {
+      toast(ok ? '脚本已复制，去管理器里新建脚本粘贴保存' : '复制失败，请手动全选复制');
+      openManual();
+    });
+  });
+
+  document.getElementById('btnDownload').addEventListener('click', download);
+  document.getElementById('manualDownload').addEventListener('click', download);
+  document.getElementById('manualCopy').addEventListener('click', function () {
+    copyText(code).then(function (ok) { toast(ok ? '已复制全部脚本' : '复制失败，请在框内手动全选'); });
+  });
+  document.getElementById('manualClose').addEventListener('click', closeManual);
+  document.getElementById('manual').addEventListener('click', function (ev) {
+    if (ev.target && ev.target.id === 'manual') closeManual();
+  });
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key === 'Escape') closeManual();
+  });
+
+  /* ===== 安装脚本：把 *.user.js 请求交给脚本管理器接管 ===== */
+  function isLocal() { return /^file:$/i.test(location.protocol); }
+
+  /* 把 *.user.js 交给脚本管理器接管；失败只给提示，不再弹代码面板 */
+  function tryInstall(target, okMsg) {
+    var win = null;
+    /* 本页打开的是自己的脚本文件，不需要 noopener；带 noopener 时 Chrome 会返回 null，没法判断成败 */
+    try { win = window.open(target, '_blank'); } catch (e) { win = null; }
+    if (!win) {
+      setHint('浏览器拦下了新标签：允许本站弹出窗口后重试，或点「复制脚本」在管理器里新建脚本粘贴。');
+      toast('新标签被拦下了，点「复制脚本」手动安装', 4600);
+      return;
+    }
+    toast(okMsg, 4200);
+    /* 管理器接管时新标签会被关掉/换成安装页；4 秒后本页仍在前台就补一条兜底说明 */
+    setTimeout(function () {
+      if (document.visibilityState === 'visible') {
+        setHint('没弹出安装页？确认管理器已开启「允许访问文件网址」（扩展详情页 / 配置模式），' +
+          '或在 <b>Tampermonkey</b> 里点「添加新脚本」粘贴本页脚本保存。');
+      }
+    }, 4000);
+  }
+
+  document.getElementById('btnInstall').addEventListener('click', function () {
+    var target = new URL(FILE, location.href).href;
+
+    /* 本地文件：file:// 下 fetch 探不到同目录文件（CORS），直接请求安装——是否弹页取决于管理器的本地文件权限 */
+    if (isLocal()) {
+      tryInstall(target, '已请求本地脚本，管理器接管后会弹出安装页…');
+      return;
+    }
+    if (typeof fetch !== 'function' || !/^https?:$/.test(location.protocol)) {
+      setHint('当前浏览器不能直接发起安装请求：点「复制脚本」到管理器里新建脚本粘贴。');
+      toast('请用「复制脚本」手动安装', 4200);
+      return;
+    }
+    probe().then(function (ok) {
+      if (!ok) {
+        setHint('同目录没有 <code>' + FILE + '</code>（本页可能是单独拷出来的）：' +
+          '点「复制脚本」粘贴到管理器新建脚本，或点「下载 .user.js」保存文件。');
+        toast('没找到同目录脚本，请用「复制脚本」安装', 4200);
+        return;
+      }
+      tryInstall(target, '已请求脚本，脚本管理器会接管并弹出安装页…');
+    });
+  });
+
+  /* 启动提示按打开方式区分 */
+  if (isLocal()) {
+    setHint('当前是本地文件打开（<code>file://</code>）：页面无法探测同目录脚本，点「安装脚本」会直接请求 ' +
+      '<code>./' + FILE + '</code>——只要管理器开启了「允许访问文件网址」就会弹出安装页，否则页面会提示你点「复制脚本」手动安装。');
+  } else {
+    probe().then(function (ok) {
+      if (!ok) {
+        setHint('没有探测到同目录的 <code>' + FILE + '</code>（本页可能是单独拷出来的）。' +
+          '点「复制脚本」可把全文复制到管理器新建脚本；或点「下载 .user.js」保存文件。');
+      }
+    });
+  }
+})();
+</script>
+</body>
+</html>

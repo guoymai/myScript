@@ -1,0 +1,811 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="在 X 的图片查看器里长按图片，原图直接存进手机相册。">
+<title>X 图片保存 · 长按存相册</title>
+<style>
+  :root{
+    --bg:#070910; --card:#12161f; --card2:#0e121a; --line:rgba(255,255,255,.08);
+    --txt:#e8ecf3; --dim:#8b94a5; --dim2:#687182;
+    --blue:#5b8def; --pur:#8b6ef2; --ok:#57c98a;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%}
+  body{
+    margin:0;padding:0;background:var(--bg);color:var(--txt);
+    font:15px/1.65 -apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif;
+    -webkit-font-smoothing:antialiased;
+    background-image:radial-gradient(1100px 520px at 12% -8%,rgba(91,141,239,.16),transparent 62%),
+                     radial-gradient(900px 480px at 92% 2%,rgba(139,110,242,.14),transparent 58%);
+    background-repeat:no-repeat;
+  }
+  .wrap{max-width:980px;margin:0 auto;padding:46px 22px 70px}
+
+  /* ---------- hero ---------- */
+  .hero{text-align:center;padding:8px 0 10px}
+  .brand{display:flex;align-items:center;justify-content:center;gap:13px}
+  .logo{width:46px;height:46px;border-radius:14px;display:grid;place-items:center;color:#fff;flex:0 0 auto;
+    background:linear-gradient(135deg,var(--blue),var(--pur));
+    box-shadow:0 10px 26px rgba(91,141,239,.42)}
+  h1{font-size:24px;line-height:1.25;margin:0;font-weight:700;letter-spacing:.3px;display:flex;align-items:center;gap:8px;justify-content:center;flex-wrap:wrap}
+  .ver{font-size:11.5px;font-weight:600;color:#9fb4e8;background:rgba(91,141,239,.16);
+    border:1px solid rgba(91,141,239,.4);border-radius:6px;padding:1px 6px;line-height:17px}
+  .tag{margin:9px 0 0;color:var(--dim);font-size:14.5px}
+  .meta-row{display:flex;flex-wrap:wrap;gap:7px;justify-content:center;margin:18px 0 26px}
+  .chip{font-size:11.5px;color:#a4adbe;background:rgba(255,255,255,.045);
+    border:1px solid var(--line);border-radius:999px;padding:3px 10px}
+  .actions{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
+  .btn{display:inline-flex;align-items:center;gap:9px;height:46px;padding:0 20px;border-radius:12px;
+    border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.055);color:var(--txt);
+    font:inherit;font-size:14.5px;font-weight:600;cursor:pointer;transition:.16s;white-space:nowrap}
+  .btn:hover{background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.22);transform:translateY(-1px)}
+  .btn:active{transform:translateY(0)}
+  .btn.primary{background:linear-gradient(135deg,var(--blue),var(--pur));border-color:transparent;
+    box-shadow:0 12px 30px rgba(91,141,239,.4)}
+  .btn.primary:hover{box-shadow:0 16px 38px rgba(91,141,239,.55)}
+  .btn svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+  .hint{margin:16px auto 0;max-width:660px;color:var(--dim2);font-size:12.5px;line-height:1.7}
+  .hint code{font-family:var(--mono);font-size:12px;color:#9fb4e8;background:rgba(91,141,239,.12);border-radius:4px;padding:1px 5px}
+
+  /* ---------- 界面示意 ---------- */
+  .mock{margin:40px 0 8px;border-radius:16px;overflow:hidden;border:1px solid var(--line);
+    background:linear-gradient(180deg,#0c1017,#080a0f);box-shadow:0 26px 60px rgba(0,0,0,.55)}
+  .mock-bar{display:flex;align-items:center;gap:7px;padding:11px 14px;border-bottom:1px solid var(--line);background:rgba(255,255,255,.025)}
+  .dot{width:9px;height:9px;border-radius:50%;background:#2a3040}
+  .dot:nth-child(1){background:#3b4254}
+  .mock-title{margin-left:8px;font-size:11.5px;color:#7c8595;font-family:var(--mono)}
+  .mock-body{padding:16px;display:grid;grid-template-columns:1fr 330px;gap:16px;align-items:start}
+  @media (max-width:760px){.mock-body{grid-template-columns:1fr}.mock-side{display:none}}
+  .mock-rows{display:flex;flex-direction:column;gap:9px}
+  .mrow{display:flex;gap:9px;align-items:flex-start;border:1px solid rgba(255,255,255,.07);background:#0d1016;border-radius:10px;padding:10px}
+  .mthumb{flex:0 0 auto;width:64px;height:41px;border-radius:6px;display:grid;place-items:center;font-size:13px;color:#8fa9f2;
+    background:linear-gradient(135deg,#1d2a45,#131b2b)}
+  .mmain{flex:1;min-width:0}
+  .mrow .t{font-size:12px;font-weight:600;color:#dfe5ef;display:flex;align-items:center;gap:7px}
+  .mrow .s{font-size:10.5px;color:#6f7889;margin-top:3px;line-height:1.5}
+  .badge{font-size:9.5px;font-weight:700;text-transform:uppercase;color:#8fa9f2;background:rgba(91,141,239,.16);
+    border-radius:5px;padding:1px 5px}
+  .mock-side{border:1px solid rgba(255,255,255,.08);border-radius:13px;background:#fff;color:#1f2328;overflow:hidden;
+    box-shadow:0 20px 44px rgba(0,0,0,.45)}
+  .ms-head{padding:9px 12px;border-bottom:1px solid #eceef2;font-size:11px;font-weight:700;display:flex;justify-content:space-between}
+  .ms-set{padding:8px 12px;background:#f7f8fa;border-bottom:1px solid #eceef2;font-size:10px;color:#5b636e;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+  .ms-set b{border:1px solid #dfe3ea;border-radius:6px;padding:2px 6px;background:#fff;font-weight:500}
+  .ms-item{padding:9px 12px}
+  .ms-item .a{font-size:11px;font-weight:700;color:#1f2328}
+  .ms-item .b{font-size:9.5px;color:#8a929e;margin-top:2px}
+
+  /* ---------- 区块 ---------- */
+  .block{margin:44px 0 0}
+  h2{font-size:19.5px;margin:0 0 16px;font-weight:700;letter-spacing:.2px;display:flex;align-items:center;gap:9px}
+  h2::before{content:"";width:4px;height:18px;border-radius:2px;background:linear-gradient(180deg,var(--blue),var(--pur))}
+  h3{font-size:14.5px;margin:0 0 6px;font-weight:650}
+  p{margin:0 0 10px;color:#c3cad6;font-size:14px}
+  p.dim{color:var(--dim);font-size:13px}
+  .grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+  @media (max-width:720px){.grid{grid-template-columns:1fr}}
+  .card{border:1px solid var(--line);border-radius:13px;background:linear-gradient(180deg,var(--card),var(--card2));padding:15px 16px}
+  .card p{margin:0;color:var(--dim);font-size:12.8px;line-height:1.7}
+  .steps{counter-reset:s;display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+  @media (max-width:720px){.steps{grid-template-columns:1fr}}
+  .step{position:relative;border:1px solid var(--line);border-radius:13px;background:var(--card2);padding:16px 15px 15px}
+  .step::before{counter-increment:s;content:counter(s);position:absolute;top:-11px;left:15px;width:24px;height:24px;border-radius:8px;
+    display:grid;place-items:center;font:700 12px/1 var(--mono);color:#fff;background:linear-gradient(135deg,var(--blue),var(--pur))}
+  .step b{display:block;font-size:13.5px;margin:4px 0 5px}
+  .step span{font-size:12.5px;color:var(--dim);line-height:1.7}
+  .step a{color:#9fb4e8;text-decoration:none;border-bottom:1px dashed rgba(159,180,232,.5)}
+  table{width:100%;border-collapse:collapse;font-size:13px;margin:6px 0 4px}
+  th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line)}
+  th{color:#a4adbe;font-weight:600;font-size:12px;background:rgba(255,255,255,.03)}
+  td code{font-family:var(--mono);font-size:12px;color:#9fb4e8;background:rgba(91,141,239,.12);border-radius:4px;padding:1px 5px}
+  .note{border:1px solid rgba(240,195,126,.26);background:rgba(240,195,126,.08);color:#f0c37e;
+    border-radius:11px;padding:11px 14px;font-size:12.5px;line-height:1.75;margin:12px 0 0}
+  .note b{color:#ffd79a}
+  details{border:1px solid var(--line);border-radius:11px;background:var(--card2);padding:12px 14px;margin:0 0 9px}
+  details summary{cursor:pointer;font-size:13.5px;font-weight:600;color:#dfe5ef}
+  details p{margin:8px 0 0;color:var(--dim);font-size:12.8px}
+  code.inline{font-family:var(--mono);font-size:12px;color:#9fb4e8;background:rgba(91,141,239,.12);border-radius:4px;padding:1px 5px}
+
+  /* ---------- 手动复制面板 ---------- */
+  .panel{position:fixed;inset:0;display:none;place-items:center;background:rgba(4,6,10,.72);backdrop-filter:blur(6px);z-index:70;padding:22px}
+  .panel.on{display:grid}
+  .panel-box{width:min(820px,100%);max-height:86vh;display:flex;flex-direction:column;background:#0d1119;border:1px solid var(--line);border-radius:16px;overflow:hidden;box-shadow:0 30px 70px rgba(0,0,0,.6)}
+  .panel-head{display:flex;align-items:center;justify-content:space-between;padding:14px 16px;border-bottom:1px solid var(--line)}
+  .panel-head h3{margin:0;font-size:14.5px}
+  .panel-tip{padding:10px 16px;font-size:12px;color:var(--dim2);border-bottom:1px solid var(--line)}
+  .panel-tip b{color:#9fb4e8}
+  #manualText{flex:1;min-height:320px;resize:none;border:0;outline:0;background:#080b11;color:#b6c7e6;
+    font:12px/1.6 var(--mono);padding:14px 16px;white-space:pre;overflow:auto}
+  .panel-foot{display:flex;justify-content:flex-end;gap:10px;padding:12px 16px;border-top:1px solid var(--line)}
+
+  .toast{position:fixed;left:50%;bottom:28px;transform:translate(-50%,16px);opacity:0;transition:.22s;
+    background:#111418;color:#e8ecf3;border:1px solid rgba(255,255,255,.14);border-radius:11px;padding:10px 16px;
+    font-size:13px;z-index:90;pointer-events:none;max-width:80vw}
+  .toast.on{opacity:1;transform:translate(-50%,0)}
+
+  footer{margin-top:52px;padding-top:18px;border-top:1px solid var(--line);color:var(--dim2);font-size:12px;line-height:1.8}
+  footer code{font-family:var(--mono);font-size:11.5px;color:#8fa9f2}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="hero">
+    <div class="brand">
+      <div class="logo">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="2.5" y="5" width="19" height="14" rx="3"/><path d="M10 9.5l5 2.5-5 2.5z"/>
+        </svg>
+      </div>
+      <h1>X 图片保存 · 长按存相册 <span class="ver">v1.0.1</span></h1>
+    </div>
+    <p class="tag">在 X 的图片查看器里长按图片，原图直接存进手机相册。</p>
+    <div class="meta-row">
+      <span class="chip">x.com</span>
+      <span class="chip">document-start</span>
+      <span class="chip">GM_xmlhttpRequest</span>
+      <span class="chip">17 KB · 单文件</span>
+      <span class="chip">长按保存</span>
+      <span class="chip">原图 orig</span>
+      <span class="chip">命名 推文文案@作者</span>
+      <span class="chip">存 Pictures/XDesk</span>
+    </div>
+    <div class="actions">
+      <button id="btnInstall" class="btn primary" type="button">
+        <svg viewBox="0 0 24 24"><path d="M12 4.5v9"/><path d="M8.5 10L12 13.5 15.5 10"/><path d="M4.5 15.5v3a1.5 1.5 0 001.5 1.5h12a1.5 1.5 0 001.5-1.5v-3"/></svg>
+        <span class="lbl">安装脚本</span>
+      </button>
+      <button id="btnCopy" class="btn" type="button">
+        <svg viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11" height="11" rx="2.5"/><path d="M15.5 5.5h-8a2 2 0 00-2 2v8"/></svg>
+        <span class="lbl">复制脚本</span>
+      </button>
+      <button id="btnDownload" class="btn" type="button">
+        <svg viewBox="0 0 24 24"><path d="M12 4v10"/><path d="M8 10.5l4 4 4-4"/><path d="M5 19h14"/></svg>
+        <span class="lbl">下载 .user.js</span>
+      </button>
+    </div>
+    <p class="hint" id="installHint">
+      点「安装脚本」会在新标签请求同目录的 <code>xdk-image-save.user.js</code>，Tampermonkey / Violentmonkey 会接管并弹出安装页。
+      用 <code>file://</code> 打开也照样能装——只要在管理器里开启了「允许访问文件网址」；没被接管时会提示你点「复制脚本」手动安装。
+    </p>
+  </header>
+
+  <section class="mock" aria-label="面板示意">
+    <div class="mock-bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span>
+      <span class="mock-title">x.com</span></div>
+    <div class="mock-body">
+      <div class="mock-rows">
+        <div class="mrow"><span class="mthumb">✕</span><div class="mmain">
+        <div class="t"><span class="badge">x.com</span>长按即存</div>
+        <div class="s">在 X 的图片查看器里长按图片，弹出「保存到相册」，松手就下载原图。</div></div></div>
+        <div class="mrow"><span class="mthumb">✕</span><div class="mmain">
+        <div class="t"><span class="badge">x.com</span>原图直存</div>
+        <div class="s">下载的是 orig 原图，不是缩略图，清晰度不打折。</div></div></div>
+        <div class="mrow"><span class="mthumb">✕</span><div class="mmain">
+        <div class="t"><span class="badge">x.com</span>文件名带信息</div>
+        <div class="s">命名与视频一致：推文文案@作者，存到相册 Pictures/XDesk 目录。</div></div></div>
+        <div class="mrow"><span class="mthumb">✕</span><div class="mmain">
+        <div class="t"><span class="badge">x.com</span>只看图不干扰</div>
+        <div class="s">只在图片查看器里生效，平时浏览信息流不出现任何按钮。</div></div></div>
+      </div>
+      <div class="mock-side" aria-hidden="true">
+        <div class="ms-head"><span>X 图片保存 · 长按存相册</span><span style="color:#98a1b0;font-weight:500">v1.0.1</span></div>
+        <div class="ms-set">站点 <b>x.com</b> <b>document-start</b></div>
+        <div class="ms-set" style="border-top:0;padding-top:0;color:#8a929e">单文件 17 KB · 无外部依赖</div>
+        <div class="ms-item">
+          <div class="a">安装后自动生效</div>
+          <div class="b">无需设置，打开 x.com 即按说明工作</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="block">
+    <h2>它能做什么</h2>
+    <div class="grid">
+      <div class="card"><h3>长按即存</h3><p>在 X 的图片查看器里长按图片，弹出「保存到相册」，松手就下载原图。</p></div>
+      <div class="card"><h3>原图直存</h3><p>下载的是 <code class="inline">orig</code> 原图，不是缩略图，清晰度不打折。</p></div>
+      <div class="card"><h3>文件名带信息</h3><p>命名与视频一致：推文文案@作者，存到相册 <code class="inline">Pictures/XDesk</code> 目录。</p></div>
+      <div class="card"><h3>只看图不干扰</h3><p>只在图片查看器里生效，平时浏览信息流不出现任何按钮。</p></div>
+    </div>
+  </section>
+
+  <section class="block">
+    <h2>三步用起来</h2>
+    <div class="steps">
+      <div class="step"><b>装好脚本</b><span>安装后打开 x.com，脚本需要 <code class="inline">GM_xmlhttpRequest</code> 权限下载原图。</span></div>
+      <div class="step"><b>打开图片查看器</b><span>点开任意推文里的图片进入大图查看。</span></div>
+      <div class="step"><b>长按保存</b><span>长按图片 → 点「保存到相册」，原图落盘。</span></div>
+    </div>
+  </section>
+
+  <section class="block">
+    <h2>使用说明</h2>
+    <table>
+      <thead><tr><th>项目</th><th>说明</th></tr></thead>
+      <tbody>
+        <tr><td><code>生效站点</code></td><td>x.com（*://*.x.com/*、*://x.com/*、*://*.twitter.com/*、*://twitter.com/*）</td></tr>
+        <tr><td><code>运行时机</code></td><td>document-start</td></tr>
+        <tr><td><code>所需权限</code></td><td>GM_xmlhttpRequest</td></tr>
+        <tr><td><code>文件</code></td><td>xdk-image-save.user.js · 17 KB · 单文件零依赖</td></tr>
+      </tbody>
+    </table>
+    <div class="note"><b>使用范围：</b>只在 X 图片查看器（大图）内生效；下载走 <code class="inline">GM_xmlhttpRequest</code>，跨域原图由脚本直接抓取，不依赖页面环境；命名取自推文文案与作者，推文没有文案时回退默认名。</div>
+  </section>
+
+  <section class="block">
+    <h2>常见问题</h2>
+    <details><summary>长按没弹出保存？</summary><p>确认是在图片查看器（大图）里，信息流缩略图不支持；部分机型长按被系统手势拦截时，可尝试长按后稍等。</p></details>
+    <details><summary>保存的图片在哪？</summary><p>手机相册的 <code class="inline">Pictures/XDesk</code> 目录，文件名是「推文文案@作者」。</p></details>
+    <details><summary>存下来的不是原图？</summary><p>脚本固定下载 orig 原图；若网络受限被降级，检查网络后重试。</p></details>
+  </section>
+
+  <footer>
+    单文件脚本 <code>xdk-image-save.user.js</code> · v1.0.1 · XDesk ·
+    本页与脚本放在同一目录时，「安装脚本」会交给脚本管理器完成安装；单独拷走本页也能复制或下载脚本。
+  </footer>
+</div>
+
+<div class="panel" id="manual" role="dialog" aria-modal="true" aria-labelledby="manualTitle">
+  <div class="panel-box">
+    <div class="panel-head">
+      <h3 id="manualTitle">手动安装</h3>
+      <button class="btn" type="button" style="height:32px;padding:0 12px;font-size:12.5px" id="manualClose">关闭</button>
+    </div>
+    <div class="panel-tip">在脚本管理器里新建脚本 → 全选删除默认内容 → 粘贴下面全文 → 保存。也可直接点<b>复制</b>。</div>
+    <textarea id="manualText" readonly spellcheck="false" aria-label="脚本源码"></textarea>
+    <div class="panel-foot">
+      <button class="btn" type="button" style="height:36px;font-size:13px" id="manualDownload">下载文件</button>
+      <button class="btn primary" type="button" style="height:36px;font-size:13px" id="manualCopy">复制全部</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script id="userscript" type="text/plain">
+// ==UserScript==
+// @name         X 图片保存 · 长按存相册
+// @namespace    xdesk.img-save
+// @version      1.0.1
+// @description  在 X 的图片查看器里长按图片 → 弹出「保存到相册」→ 下载原图（orig）直存手机相册 Pictures/XDesk，命名同视频：推文文案@作者
+// @author       XDesk
+// @match        *://*.x.com/*
+// @match        *://x.com/*
+// @match        *://*.twitter.com/*
+// @match        *://twitter.com/*
+// @run-at       document-start
+// @grant        GM_xmlhttpRequest
+// ==/UserScript==
+
+(function () {
+  'use strict';
+  if (window.__xdkImgSave) return;
+  window.__xdkImgSave = true;
+  if (window.top !== window.self) return;      /* 只在顶层页面工作（评论 iframe 等不需要） */
+
+  var HOLD_MS = 460, MOVE_TOL = 12;
+  var State = { hold: null, menu: null, backdrop: null, suppressUntil: 0, busy: false, toastEl: null, toastTimer: 0 };
+
+  /* ============================================================
+   * 0. 样式
+   * ============================================================ */
+  function addStyle(css) {
+    try {
+      if (document.getElementById('__xdki_style')) return;
+      var s = document.createElement('style');
+      s.id = '__xdki_style';
+      s.textContent = css;
+      (document.head || document.documentElement).appendChild(s);
+    } catch (e) {}
+  }
+  addStyle([
+    '[data-xdki-backdrop]{position:fixed;inset:0;z-index:2147483646;background:rgba(0,0,0,.42);display:flex;flex-direction:column;justify-content:flex-end;align-items:center;padding:0 10px 20px;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","HarmonyOS Sans SC","Microsoft YaHei",sans-serif;opacity:0;transition:opacity .15s ease;box-sizing:border-box}',
+    '[data-xdki-backdrop].on{opacity:1}',
+    '[data-xdki-menu]{width:100%;max-width:360px;background:#fff;border-radius:16px;overflow:hidden;box-shadow:0 14px 44px rgba(0,0,0,.38),0 2px 8px rgba(0,0,0,.14);transform:translateY(14px) scale(.98);transition:transform .16s cubic-bezier(.2,.8,.3,1);box-sizing:border-box}',
+    '[data-xdki-backdrop].on [data-xdki-menu]{transform:none}',
+    '[data-xdki-menu] .ti{padding:12px 16px 9px;font-size:12px;line-height:1.35;color:#536471;text-align:center;border-bottom:1px solid rgba(0,0,0,.07);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+    '[data-xdki-menu] button{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;border:0;background:#fff;padding:15px 16px;font:600 16px/1.2 inherit;color:#0f1419;cursor:pointer;-webkit-tap-highlight-color:transparent;box-sizing:border-box}',
+    '[data-xdki-menu] button:active{background:#f1f3f5}',
+    '[data-xdki-menu] button.pri{color:#1d9bf0}',
+    '[data-xdki-menu] button + button{border-top:1px solid rgba(0,0,0,.07)}',
+    '[data-xdki-menu] button svg{width:18px;height:18px;flex:none}',
+    '[data-xdki-toast]{position:fixed;left:50%;bottom:112px;transform:translateX(-50%) translateY(6px);z-index:2147483647;background:rgba(15,20,25,.9);color:#fff;font:600 13px/1.35 -apple-system,BlinkMacSystemFont,"PingFang SC","HarmonyOS Sans SC",sans-serif;padding:9px 16px;border-radius:999px;max-width:88vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:0;transition:opacity .16s ease,transform .16s ease;pointer-events:none;box-shadow:0 8px 24px rgba(0,0,0,.3)}',
+    '[data-xdki-toast].on{opacity:1;transform:translateX(-50%) translateY(0)}'
+  ].join('\n'));
+
+  function hostEl() { try { return document.fullscreenElement || document.body || document.documentElement; } catch (e) { return document.documentElement; } }
+
+  function toast(text, ms) {
+    try {
+      var host = hostEl();
+      if (!State.toastEl) {
+        State.toastEl = document.createElement('div');
+        State.toastEl.setAttribute('data-xdki-toast', '');
+      }
+      if (State.toastEl.parentNode !== host) host.appendChild(State.toastEl);
+      State.toastEl.textContent = text;
+      State.toastEl.classList.add('on');
+      clearTimeout(State.toastTimer);
+      if (ms) State.toastTimer = setTimeout(function () { try { State.toastEl.classList.remove('on'); } catch (e) {} }, ms);
+    } catch (e) {}
+  }
+
+  /* ============================================================
+   * 1. 判定：图片查看器（媒体浏览器 dialog）里的大图
+   * ============================================================ */
+  var TW_IMG_RE = /twimg\.com\/(media|card_img|amplify_video_thumb|ext_tw_video_thumb|tweet_video_thumb)\//i;
+
+  function eligibleImg(target) {
+    if (!target || !target.closest) return null;
+    var img = target.tagName === 'IMG' ? target : target.closest('img');
+    if (!img) return null;
+    /* 图片查看器：老版是 role=dialog 弹层；X 新版改成了 swipe-to-dismiss 轮播（/photo/ 路由，无 dialog） */
+    var inViewer = img.closest('[role="dialog"]') ||
+                   img.closest('div[data-testid="swipe-to-dismiss"]') ||
+                   /\/photo\/\d+\/?$/.test(location.pathname);
+    if (!inViewer) return null;
+    var r = img.getBoundingClientRect();
+    if (r.width < 110 || r.height < 110) return null;
+    var src = img.currentSrc || img.src || '';
+    if (!/^https?:\/\//i.test(src)) return null;
+    if (!TW_IMG_RE.test(src)) return null;
+    return img;
+  }
+
+  /* ============================================================
+   * 2. 长按识别（触摸 & 鼠标右键）
+   * ============================================================ */
+  function cancelHold() {
+    if (State.hold) { clearTimeout(State.hold.timer); State.hold = null; }
+  }
+
+  document.addEventListener('touchstart', function (e) {
+    cancelHold();
+    if (e.touches.length !== 1) return;
+    if (State.menu) return;                      /* 菜单开着：交给菜单自己的按钮 */
+    var t = e.touches[0];
+    var img = eligibleImg(e.target);
+    if (!img) return;
+    State.hold = {
+      img: img, x: t.clientX, y: t.clientY,
+      timer: setTimeout(function () {
+        var h = State.hold;
+        State.hold = null;
+        if (!h || !h.img.isConnected) return;
+        State.suppressUntil = Date.now() + 900;  /* 吞掉松手后的 click，别让 X 关闭/缩放查看器 */
+        openMenu(h.img);
+      }, HOLD_MS)
+    };
+  }, { capture: true, passive: true });
+
+  document.addEventListener('touchmove', function (e) {
+    var h = State.hold;
+    if (!h) return;
+    var t = e.touches[0];
+    if (!t) return;
+    if (Math.abs(t.clientX - h.x) > MOVE_TOL || Math.abs(t.clientY - h.y) > MOVE_TOL) cancelHold();
+  }, { capture: true, passive: true });
+
+  document.addEventListener('touchend', function () { cancelHold(); }, true);
+  document.addEventListener('touchcancel', function () { cancelHold(); }, true);
+
+  /* 桌面 / 调试：右键图片同样弹菜单，并拦掉 WebView 的原生长按菜单 */
+  document.addEventListener('contextmenu', function (e) {
+    var img = eligibleImg(e.target);
+    if (!img) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.stopImmediatePropagation) e.stopImmediatePropagation();
+    if (State.menu || Date.now() < State.suppressUntil) return;
+    State.suppressUntil = Date.now() + 900;
+    openMenu(img);
+  }, true);
+
+  /* 长按后松手浏览器还会补一个 click：在捕获阶段吞掉（菜单自身除外） */
+  document.addEventListener('click', function (e) {
+    if (State.menu) return;                      /* 菜单/遮罩自己的点击照常处理 */
+    if (Date.now() < State.suppressUntil) {
+      State.suppressUntil = 0;
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.stopImmediatePropagation) e.stopImmediatePropagation();
+    }
+  }, true);
+
+  /* ============================================================
+   * 3. 菜单（底部操作面板：保存到相册 / 取消）
+   * ============================================================ */
+  var DL_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v11"/><path d="m7 9.5 5 5 5-5"/><path d="M5 20h14"/></svg>';
+
+  function closeMenu() {
+    var b = State.backdrop;
+    State.menu = null; State.backdrop = null;
+    if (!b) return;
+    try { b.classList.remove('on'); } catch (e) {}
+    setTimeout(function () { try { b.remove(); } catch (e) {} }, 190);
+  }
+
+  function dimsText(img) {
+    try {
+      if (img.naturalWidth && img.naturalHeight) return img.naturalWidth + '×' + img.naturalHeight;
+    } catch (e) {}
+    return '';
+  }
+
+  function openMenu(img) {
+    try {
+      closeMenu();
+      var backdrop = document.createElement('div');
+      backdrop.setAttribute('data-xdki-backdrop', '');
+      var menu = document.createElement('div');
+      menu.setAttribute('data-xdki-menu', '');
+      menu.setAttribute('role', 'dialog');
+      menu.setAttribute('aria-label', '图片操作');
+      var ti = document.createElement('div');
+      ti.className = 'ti';
+      var dims = dimsText(img);
+      ti.textContent = '图片' + (dims ? ' · ' + dims : '');
+      var save = document.createElement('button');
+      save.type = 'button';
+      save.className = 'pri';
+      save.setAttribute('data-xdki-save', '');
+      save.innerHTML = DL_SVG + '<span>保存到相册</span>';
+      var cancel = document.createElement('button');
+      cancel.type = 'button';
+      cancel.setAttribute('data-xdki-cancel', '');
+      cancel.textContent = '取消';
+      menu.appendChild(ti);
+      menu.appendChild(save);
+      menu.appendChild(cancel);
+      backdrop.appendChild(menu);
+
+      /* 别让触摸/点击穿透到 X 的查看器 */
+      ['touchstart', 'touchmove', 'touchend', 'mousedown', 'pointerdown'].forEach(function (t) {
+        backdrop.addEventListener(t, function (e) { e.stopPropagation(); }, { passive: true });
+      });
+      backdrop.addEventListener('click', function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (e.target === backdrop) { closeMenu(); return; }
+        var t = e.target && e.target.closest ? e.target : null;
+        if (!t) return;
+        if (t.closest('[data-xdki-save]')) {
+          var cur = img;
+          closeMenu();
+          State.suppressUntil = Date.now() + 400;
+          saveImage(cur);
+          return;
+        }
+        if (t.closest('[data-xdki-cancel]')) {
+          closeMenu();
+          State.suppressUntil = Date.now() + 400;
+        }
+      });
+
+      (document.body || document.documentElement).appendChild(backdrop);
+      State.backdrop = backdrop;
+      State.menu = menu;
+      requestAnimationFrame(function () { try { backdrop.classList.add('on'); } catch (e) {} });
+    } catch (e) {
+      toast('无法打开菜单：' + (e && e.message ? e.message : e), 3000);
+    }
+  }
+
+  /* ============================================================
+   * 4. 下载原图 → 存相册（blob 链接 + download 属性，由 XDesk 运行时直写 MediaStore Pictures/XDesk）
+   * ============================================================ */
+  function toOrigUrl(src) {
+    try {
+      var u = new URL(src, location.href);
+      u.searchParams.set('name', 'orig');
+      if (!u.searchParams.get('format')) {
+        var m = /\.(jpe?g|png|webp|gif)(?:$)/i.exec(u.pathname);
+        var f = m ? m[1].toLowerCase() : 'jpg';
+        if (f === 'jpeg') f = 'jpg';
+        u.searchParams.set('format', f);
+      }
+      return u.href;
+    } catch (e) { return src; }
+  }
+  function extOfUrl(u) {
+    try {
+      var f = (new URL(u, location.href)).searchParams.get('format');
+      if (f) { f = f.toLowerCase(); if (f === 'jpeg') f = 'jpg'; if (/^(jpg|png|webp|gif)$/.test(f)) return f; }
+    } catch (e) {}
+    return 'jpg';
+  }
+  function mimeOfExt(ext) {
+    return ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : ext === 'gif' ? 'image/gif' : 'image/jpeg';
+  }
+  function fmtBytes(n) {
+    if (!n && n !== 0) return '';
+    if (n < 1024) return n + ' B';
+    if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB';
+    return (n / 1024 / 1024).toFixed(1) + ' MB';
+  }
+  function sanitizeLoose(s) {
+    s = String(s || '').replace(/[\\/:*?"<>|#]+/g, ' ');
+    s = s.replace(/\s+/g, ' ').trim();
+    s = s.replace(/^[.\s]+|[.\s]+$/g, '');
+    if (s.length > 80) s = s.slice(0, 80).trim();
+    return s;
+  }
+
+  /* 命名同视频：推文文案前 30 字 + @作者（无文案只 @作者）；多图第 n 张加 _n */
+  function buildFileName(ext) {
+    var text = '', author = '', id = '', index = 0;
+    try {
+      var pm = /^\/([^\/]+)\/status\/(\d+)(?:\/photo\/(\d+))?/.exec(location.pathname);
+      if (pm) { author = pm[1]; id = pm[2]; index = pm[3] ? parseInt(pm[3], 10) || 0 : 0; }
+      var readText = function (scope) {
+        if (!scope) return '';
+        var te = scope.querySelector('[data-testid="tweetText"]') || scope.querySelector('div[lang]');
+        return te ? (te.textContent || '').replace(/https?:\/\/\S+/g, '').replace(/\s+/g, ' ').trim() : '';
+      };
+      /* 1) 查看器弹层里可能带推文正文（宽屏布局） */
+      var dlg = document.querySelector('[role="dialog"]');
+      if (dlg) text = readText(dlg);
+      /* 2) 窄屏布局：正文在弹层后面的推文 article 里，按状态 id 找到那条推文 */
+      if (!text && id) {
+        var links = document.querySelectorAll('a[href*="/status/' + id + '"]');
+        for (var i = 0; i < links.length && !text; i++) {
+          var a = links[i];
+          if (a.closest('[role="dialog"]')) continue;
+          var art = a.closest('article');
+          if (art) text = readText(art);
+        }
+      }
+      if (!author) {
+        var al = document.querySelector('a[href^="/"][href*="/status/"]');
+        if (al) { var hm = /^\/([^\/]+)\//.exec(al.getAttribute('href') || ''); if (hm) author = hm[1]; }
+      }
+    } catch (e) {}
+    if (text.length > 30) text = text.slice(0, 30).trim();
+    text = sanitizeLoose(text);
+    author = sanitizeLoose(author);
+    var name = text ? (text + '@' + author) : (author ? '@' + author : 'image');
+    if (index > 1) name += '_' + index;
+    name = sanitizeLoose(name) || 'image';
+    if (!/\.[a-z0-9]+$/i.test(name)) name += '.' + ext;
+    if (name.length > 110) name = name.slice(0, 110 - ext.length - 1) + '.' + ext;
+    return name;
+  }
+
+  function fetchBinary(url, timeout) {
+    return new Promise(function (resolve, reject) {
+      if (typeof GM_xmlhttpRequest !== 'function') { reject(new Error('GM_xmlhttpRequest 不可用')); return; }
+      var done = false;
+      try {
+        GM_xmlhttpRequest({
+          method: 'GET', url: url, responseType: 'arraybuffer', timeout: timeout || 90000,
+          onload: function (res) {
+            if (done) return; done = true;
+            var ok = (res.status >= 200 && res.status < 300) || res.status === 304 || res.status === 0;
+            if (!ok) { reject(new Error('HTTP ' + res.status)); return; }
+            var buf = res.response;
+            if (!buf || !buf.byteLength) { reject(new Error('空响应')); return; }
+            resolve(buf instanceof ArrayBuffer ? buf : new Uint8Array(buf).buffer);
+          },
+          onerror: function () { if (!done) { done = true; reject(new Error('网络错误')); } },
+          ontimeout: function () { if (!done) { done = true; reject(new Error('请求超时')); } }
+        });
+      } catch (e) { if (!done) { done = true; reject(e); } }
+    });
+  }
+
+  function saveBlob(buf, filename, mime) {
+    var blob = new Blob([buf], { type: mime || 'image/jpeg' });
+    var url = URL.createObjectURL(blob);
+    if (!url) throw new Error('无法创建下载链接');
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.style.display = 'none';
+    (document.body || document.documentElement).appendChild(a);
+    a.click();
+    setTimeout(function () {
+      try { a.remove(); } catch (e) {}
+      setTimeout(function () { try { URL.revokeObjectURL(url); } catch (e) {} }, 30000);
+    }, 1000);
+    return blob.size;
+  }
+
+  function saveImage(img) {
+    if (State.busy) { toast('正在保存中，请稍候…', 1500); return; }
+    var src = '';
+    try { src = img.currentSrc || img.src || ''; } catch (e) {}
+    if (!src) { toast('找不到图片地址', 2500); return; }
+    var orig = toOrigUrl(src);
+    State.busy = true;
+    toast('正在保存图片…', 0);
+    fetchBinary(orig).catch(function (err) {
+      /* orig 拿不到就退回当前显示的规格 */
+      if (orig !== src) return fetchBinary(src);
+      throw err;
+    }).then(function (buf) {
+      var url = orig;
+      var ext = extOfUrl(url);
+      var name = buildFileName(ext);
+      var size = saveBlob(buf, name, mimeOfExt(ext));
+      State.busy = false;
+      toast('已保存到相册：' + name + '（' + fmtBytes(size) + '）', 4200);
+    }).catch(function (err) {
+      State.busy = false;
+      toast('保存失败：' + (err && err.message ? err.message : '未知错误'), 4200);
+    });
+  }
+
+  /* 调试入口（/eval 可用） */
+  try {
+    window.__xdkImgSaveApi = {
+      openFor: function (img) { img = img || document.querySelector('[role="dialog"] img[src*="twimg.com/media"]') || document.querySelector('div[data-testid="swipe-to-dismiss"] img[src*="twimg.com/media"]'); if (img) openMenu(img); return !!img; },
+      close: closeMenu
+    };
+  } catch (e) {}
+})();
+
+</script>
+<script>
+(function () {
+  'use strict';
+  var FILE = 'xdk-image-save.user.js';
+  var srcEl = document.getElementById('userscript');
+  var code = srcEl ? srcEl.textContent.replace(/^\n/, '') : '';
+  var toastEl = document.getElementById('toast');
+  var toastTimer = 0;
+
+  function toast(msg, ms) {
+    toastEl.textContent = msg;
+    toastEl.classList.add('on');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toastEl.classList.remove('on'); }, ms || 2600);
+  }
+
+  function copyText(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(text).then(function () { return true; }, function () { return fallback(); });
+    }
+    return Promise.resolve(fallback());
+    function fallback() {
+      try {
+        var ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        var ok = document.execCommand('copy');
+        ta.remove();
+        return ok;
+      } catch (e) { return false; }
+    }
+  }
+
+  function openManual() {
+    document.getElementById('manualText').value = code;
+    document.getElementById('manual').classList.add('on');
+    setTimeout(function () { document.getElementById('manualText').focus(); }, 30);
+  }
+
+  function closeManual() { document.getElementById('manual').classList.remove('on'); }
+
+  function download() {
+    if (!code) { toast('脚本内容为空'); return; }
+    var blob = new Blob([code], { type: 'text/plain;charset=utf-8' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = FILE;
+    a.rel = 'noopener';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+    toast('已保存 ' + FILE + '，用脚本管理器打开它即可安装');
+  }
+
+  function setBtnLabel(text) {
+    var el = document.querySelector('#btnInstall .lbl');
+    if (el) el.textContent = text;
+  }
+
+  function setHint(html) {
+    var h = document.getElementById('installHint');
+    if (h) h.innerHTML = html;
+  }
+
+  function probe() {
+    if (typeof fetch !== 'function') return Promise.resolve(false);
+    if (!/^https?:$/.test(location.protocol)) return Promise.resolve(false);
+    var url = new URL(FILE, location.href).href;
+    return fetch(url, { method: 'HEAD', cache: 'no-store' }).then(function (r) {
+      return !!(r && r.ok);
+    }, function () { return false; });
+  }
+
+  document.getElementById('btnCopy').addEventListener('click', function () {
+    copyText(code).then(function (ok) {
+      toast(ok ? '脚本已复制，去管理器里新建脚本粘贴保存' : '复制失败，请手动全选复制');
+      openManual();
+    });
+  });
+
+  document.getElementById('btnDownload').addEventListener('click', download);
+  document.getElementById('manualDownload').addEventListener('click', download);
+  document.getElementById('manualCopy').addEventListener('click', function () {
+    copyText(code).then(function (ok) { toast(ok ? '已复制全部脚本' : '复制失败，请在框内手动全选'); });
+  });
+  document.getElementById('manualClose').addEventListener('click', closeManual);
+  document.getElementById('manual').addEventListener('click', function (ev) {
+    if (ev.target && ev.target.id === 'manual') closeManual();
+  });
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key === 'Escape') closeManual();
+  });
+
+  /* ===== 安装脚本：把 *.user.js 请求交给脚本管理器接管 ===== */
+  function isLocal() { return /^file:$/i.test(location.protocol); }
+
+  /* 把 *.user.js 交给脚本管理器接管；失败只给提示，不再弹代码面板 */
+  function tryInstall(target, okMsg) {
+    var win = null;
+    /* 本页打开的是自己的脚本文件，不需要 noopener；带 noopener 时 Chrome 会返回 null，没法判断成败 */
+    try { win = window.open(target, '_blank'); } catch (e) { win = null; }
+    if (!win) {
+      setHint('浏览器拦下了新标签：允许本站弹出窗口后重试，或点「复制脚本」在管理器里新建脚本粘贴。');
+      toast('新标签被拦下了，点「复制脚本」手动安装', 4600);
+      return;
+    }
+    toast(okMsg, 4200);
+    /* 管理器接管时新标签会被关掉/换成安装页；4 秒后本页仍在前台就补一条兜底说明 */
+    setTimeout(function () {
+      if (document.visibilityState === 'visible') {
+        setHint('没弹出安装页？确认管理器已开启「允许访问文件网址」（扩展详情页 / 配置模式），' +
+          '或在 <b>Tampermonkey</b> 里点「添加新脚本」粘贴本页脚本保存。');
+      }
+    }, 4000);
+  }
+
+  document.getElementById('btnInstall').addEventListener('click', function () {
+    var target = new URL(FILE, location.href).href;
+
+    /* 本地文件：file:// 下 fetch 探不到同目录文件（CORS），直接请求安装——是否弹页取决于管理器的本地文件权限 */
+    if (isLocal()) {
+      tryInstall(target, '已请求本地脚本，管理器接管后会弹出安装页…');
+      return;
+    }
+    if (typeof fetch !== 'function' || !/^https?:$/.test(location.protocol)) {
+      setHint('当前浏览器不能直接发起安装请求：点「复制脚本」到管理器里新建脚本粘贴。');
+      toast('请用「复制脚本」手动安装', 4200);
+      return;
+    }
+    probe().then(function (ok) {
+      if (!ok) {
+        setHint('同目录没有 <code>' + FILE + '</code>（本页可能是单独拷出来的）：' +
+          '点「复制脚本」粘贴到管理器新建脚本，或点「下载 .user.js」保存文件。');
+        toast('没找到同目录脚本，请用「复制脚本」安装', 4200);
+        return;
+      }
+      tryInstall(target, '已请求脚本，脚本管理器会接管并弹出安装页…');
+    });
+  });
+
+  /* 启动提示按打开方式区分 */
+  if (isLocal()) {
+    setHint('当前是本地文件打开（<code>file://</code>）：页面无法探测同目录脚本，点「安装脚本」会直接请求 ' +
+      '<code>./' + FILE + '</code>——只要管理器开启了「允许访问文件网址」就会弹出安装页，否则页面会提示你点「复制脚本」手动安装。');
+  } else {
+    probe().then(function (ok) {
+      if (!ok) {
+        setHint('没有探测到同目录的 <code>' + FILE + '</code>（本页可能是单独拷出来的）。' +
+          '点「复制脚本」可把全文复制到管理器新建脚本；或点「下载 .user.js」保存文件。');
+      }
+    });
+  }
+})();
+</script>
+</body>
+</html>

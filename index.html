@@ -27,7 +27,7 @@
   .gh{margin-left:auto;display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 13px;
     border-radius:10px;border:1px solid var(--line);color:#cdd4e2;font-size:13px;background:rgba(255,255,255,.04)}
   .gh:hover{background:rgba(255,255,255,.09);border-color:rgba(255,255,255,.2)}
-  .sub{color:var(--dim);margin:14px 0 0;font-size:14px;max-width:640px}
+  .sub{color:var(--dim);margin:14px 0 0;font-size:14px;max-width:680px}
   .bar{display:flex;align-items:center;gap:12px;margin:26px 0 22px;flex-wrap:wrap}
   .search{position:relative;flex:1 1 260px;max-width:360px}
   .search svg{position:absolute;left:11px;top:50%;transform:translateY(-50%);width:15px;height:15px;stroke:var(--dim)}
@@ -36,6 +36,15 @@
   .search input:focus{border-color:rgba(91,141,239,.6);box-shadow:0 0 0 3px rgba(91,141,239,.14)}
   .count{color:var(--dim);font-size:13px}
   .count b{color:#dfe5ef}
+
+  .group{margin-bottom:38px}
+  .ghead{display:flex;align-items:baseline;gap:10px;margin:0 0 16px}
+  .ghead h2{margin:0;font-size:18px;font-weight:700;letter-spacing:.01em;display:flex;align-items:center;gap:9px}
+  .ghead h2::before{content:"";width:9px;height:9px;border-radius:50%;
+    background:linear-gradient(150deg,#5b8def,#8b6ef2);box-shadow:0 0 10px rgba(91,141,239,.5)}
+  .gcount{font-size:12px;color:var(--dim);font-family:var(--mono);padding:2px 9px;border-radius:20px;
+    border:1px solid var(--line);background:rgba(255,255,255,.03)}
+  .gpath{color:#6c7686;font-size:12px;font-family:var(--mono);margin-left:auto}
 
   .grid{display:grid;gap:18px;grid-template-columns:repeat(auto-fill,minmax(272px,1fr))}
 
@@ -67,7 +76,7 @@
   .card:hover .body .foot .go{color:#7ba7ff}
 
   .state{padding:36px 18px;text-align:center;color:var(--dim);font-size:13.5px;
-    border:1px dashed rgba(255,255,255,.14);border-radius:14px;grid-column:1/-1}
+    border:1px dashed rgba(255,255,255,.14);border-radius:14px}
   .state b{color:#dfe5ef}
   .state button{margin-top:12px;height:32px;padding:0 14px;border-radius:9px;cursor:pointer;
     border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.06);color:#dbe2ee;font:inherit;font-size:12.5px}
@@ -87,6 +96,7 @@
     .wrap{padding:34px 16px 60px}
     h1{font-size:21px}
     .grid{grid-template-columns:1fr;gap:14px}
+    .gpath{display:none}
   }
 </style>
 </head>
@@ -107,7 +117,7 @@
         GitHub
       </a>
     </div>
-    <p class="sub">每个文件夹就是一个脚本，首页自动扫描仓库目录生成卡片 —— 新加脚本只需新建文件夹，这里会自动出现。</p>
+    <p class="sub">脚本按网站分类：每个网站一个分区，分区内是该站的脚本卡片。新增脚本只需在对应网站目录下建功能文件夹、放好三件套，首页会自动出现。</p>
   </header>
 
   <div class="bar">
@@ -118,12 +128,12 @@
     <span class="count" id="count">正在扫描…</span>
   </div>
 
-  <main class="grid" id="grid"></main>
+  <main id="grid"></main>
 
   <footer>
-    <span>扫描来源：<code>guoymai/myScript</code> 的顶层目录</span>
-    <span>新增脚本：建文件夹放 <code>*-install.html</code> 即可</span>
-    <span>预览图：放 <code>preview.png</code> 自动当封面</span>
+    <span>扫描来源：<code>guoymai/myScript</code> 的脚本目录（按网站分组）</span>
+    <span>新增脚本：在网站目录下建功能文件夹，放 <code>*-install.html</code> 三件套</span>
+    <span>封面：功能文件夹内放 <code>*-preview.png</code> 自动当封面</span>
   </footer>
 </div>
 
@@ -162,18 +172,41 @@
 
   /* 从 userscript 头部取元数据 */
   function parseUserscript(text) {
-    var head = String(text || '').slice(0, 6000);
+    var head = String(text || '').slice(0, 8000);
     function grab(key) {
       var m = new RegExp('@' + key + '\\s+([^\\r\\n]+)').exec(head);
       return m ? m[1].trim() : '';
+    }
+    function grabAll(key) {
+      var re = new RegExp('@' + key + '\\s+([^\\r\\n]+)', 'g');
+      var out = [], m;
+      while ((m = re.exec(head))) out.push(m[1].trim());
+      return out;
     }
     return {
       name: grab('name'),
       desc: grab('description'),
       version: grab('version'),
       icon: grab('icon'),
-      author: grab('author')
+      author: grab('author'),
+      matches: grabAll('match')
     };
+  }
+
+  /* 从 @match 推出脚本所属网站，用于首页分组。
+     x.com / twitter.com 归为一组，通配匹配归入「通用」 */
+  function siteLabel(matches) {
+    var hosts = [];
+    (matches || []).forEach(function (m) {
+      var mm = /^(\*|https?):\/\/([^/]+)/.exec(m);
+      if (mm && mm[2]) hosts.push(mm[2]);
+    });
+    var uniq = [];
+    hosts.forEach(function (h) { if (uniq.indexOf(h) < 0) uniq.push(h); });
+    if (!uniq.length) return '其他';
+    if (uniq.length === 1 && uniq[0] === '*') return '通用';
+    if (uniq.indexOf('twitter.com') >= 0 || uniq.indexOf('x.com') >= 0) return 'x.com';
+    return uniq[0];
   }
 
   /* 从说明页 HTML 取标题、描述；没有 meta description 时退回首段正文 */
@@ -213,12 +246,15 @@
     });
   }
 
-  /* 处理单个脚本目录 */
+  /* 处理一个脚本目录（三件套所在目录），产出一张卡片数据 */
   function buildCard(dirName, files, idx) {
     var lower = files.map(function (f) { return { f: f, n: String(f.name).toLowerCase() }; });
     var htmlFile = (lower.filter(function (x) { return /\.html?$/.test(x.n); })[0] || {}).f;
     var jsFile = (lower.filter(function (x) { return /\.user\.js$/.test(x.n); })[0] || {}).f;
-    var coverFile = (lower.filter(function (x) { return COVER_NAMES.indexOf(x.n) >= 0; })[0] || {}).f;
+    /* 封面优先用与脚本同名的 <base>-preview.png，其次退回 preview 系列 */
+    var base = jsFile ? String(jsFile.name).replace(/\.user\.js$/i, '') : '';
+    var coverCands = (base ? [base.toLowerCase() + '-preview.png'] : []).concat(COVER_NAMES);
+    var coverFile = (lower.filter(function (x) { return coverCands.indexOf(x.n) >= 0; })[0] || {}).f;
 
     var jobs = [];
     if (jsFile) jobs.push(getText(rawPath(dirName, jsFile.name)).then(parseUserscript));
@@ -230,7 +266,7 @@
       var us = res[0] || {};
       var ph = res[1] || {};
       var fromTitle = splitTitle(ph.title);
-      var title = us.name || fromTitle.title || dirName;
+      var title = us.name || fromTitle.title || dirName.split('/').pop();
       var version = us.version || fromTitle.version || '';
       var desc = us.desc || ph.desc || '';
       var href = htmlFile ? rawPath(dirName, htmlFile.name)
@@ -240,7 +276,8 @@
       var c = pick(PALETTE, idx);
       var initial = (title || dirName).trim().charAt(0) || '?';
       return { title: title, desc: desc, href: href, cover: cover, version: us.version || '',
-        size: size, initial: initial, c1: c[0], c2: c[1], dir: dirName };
+        size: size, initial: initial, c1: c[0], c2: c[1], dir: dirName,
+        site: siteLabel(us.matches) };
     });
   }
 
@@ -271,11 +308,27 @@
   var countEl = document.getElementById('count');
   var qEl = document.getElementById('q');
   var all = [];
+  var groups = [];
 
   function skeletons(n) {
     var s = '';
     for (var i = 0; i < n; i++) s += '<div class="skel"></div>';
     grid.innerHTML = s;
+  }
+
+  function renderGroups() {
+    /* 网站分组：数量多的排前面 */
+    groups.sort(function (a, b) { return b.cards.length - a.cards.length; });
+    grid.innerHTML = groups.map(function (g) {
+      return '<section class="group" data-site="' + esc(g.label) + '">' +
+        '<div class="ghead">' +
+          '<h2>' + esc(g.label) + '</h2>' +
+          '<span class="gcount">' + g.cards.length + ' 个脚本</span>' +
+          (g.dirs.length === 1 ? '<span class="gpath">' + esc(g.dirs[0]) + '</span>' : '') +
+        '</div>' +
+        '<div class="grid">' + g.cards.map(renderCard).join('') + '</div>' +
+      '</section>';
+    }).join('');
   }
 
   function applyFilter() {
@@ -286,7 +339,13 @@
       el.style.display = hit ? '' : 'none';
       if (hit) shown += 1;
     });
-    countEl.innerHTML = '共 <b>' + all.length + '</b> 个脚本' + (q ? '，匹配 <b>' + shown + '</b> 个' : '');
+    /* 整组都被过滤掉时，隐藏分组头 */
+    Array.prototype.forEach.call(grid.querySelectorAll('.group'), function (el) {
+      var any = grid.querySelectorAll('.group[data-site="' + CSS.escape(el.getAttribute('data-site')) + '"] .card:not([style*="none"])').length;
+      el.style.display = any ? '' : 'none';
+    });
+    countEl.innerHTML = '共 <b>' + all.length + '</b> 个脚本 · <b>' + groups.length + '</b> 个网站' +
+      (q ? '，匹配 <b>' + shown + '</b> 个' : '');
   }
 
   function fail(msg) {
@@ -298,9 +357,33 @@
     if (btn) btn.addEventListener('click', function () { boot(); });
   }
 
+  /* 读一个目录：若目录里直接有 *.user.js，视为单个脚本目录；
+     否则视为网站目录，逐个子目录继续找脚本 */
+  function scanDir(dirName, idx) {
+    return fetch(api(dirName)).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    }).then(function (files) {
+      var entries = Array.isArray(files) ? files : [];
+      if (entries.some(function (x) { return /\.user\.js$/i.test(x.name); })) {
+        return [buildCard(dirName, entries, idx)];
+      }
+      var subdirs = entries.filter(function (x) { return x.type === 'dir'; });
+      if (!subdirs.length) return [];
+      return Promise.all(subdirs.map(function (sd, j) {
+        return scanDir(dirName + '/' + sd.name, idx * 12 + j)
+          .then(function (cards) { return cards; })
+          ['catch'](function () { return []; });
+      })).then(function (lists) {
+        return lists.reduce(function (acc, l) { return acc.concat(l); }, []);
+      });
+    })['catch'](function () { return []; });
+  }
+
   function boot() {
     all = [];
-    skeletons(3);
+    groups = [];
+    skeletons(4);
     countEl.textContent = '正在扫描…';
 
     fetch(api('')).then(function (r) {
@@ -317,24 +400,40 @@
       });
       if (!dirs.length) {
         grid.innerHTML = '<div class="state">仓库里还没有脚本文件夹。<br>' +
-          '新建一个文件夹，把 <code>*-install.html</code> 放进去，这里就会出现卡片。</div>';
+          '在网站目录下建功能文件夹，把 <code>*-install.html</code> 放进去，这里就会出现卡片。</div>';
         countEl.textContent = '共 0 个脚本';
         return;
       }
-      countEl.textContent = '正在读取 ' + dirs.length + ' 个脚本…';
-      var tasks = dirs.map(function (d, i) {
-        return fetch(api(d.name)).then(function (r) {
-          if (!r.ok) throw new Error('HTTP ' + r.status);
-          return r.json();
-        }).then(function (files) {
-          return buildCard(d.name, Array.isArray(files) ? files : [], i);
-        })['catch'](function () {
-          return buildCard(d.name, [], i);
-        });
-      });
-      return Promise.all(tasks).then(function (cards) {
+      countEl.textContent = '正在读取 ' + dirs.length + ' 个目录…';
+      var tasks = dirs.map(function (d, i) { return scanDir(d.name, i); });
+      return Promise.all(tasks).then(function (lists) {
+        var cards = lists.reduce(function (acc, l) { return acc.concat(l); }, []);
         all = cards;
-        grid.innerHTML = cards.map(renderCard).join('');
+        if (!cards.length) {
+          grid.innerHTML = '<div class="state">还没有可收录的脚本。<br>' +
+            '每个脚本放一个功能文件夹，包含 <code>*.user.js</code> 与 <code>*-install.html</code> 即可。</div>';
+          countEl.textContent = '共 0 个脚本';
+          return;
+        }
+        /* 按网站分组，保持首次出现的顺序 */
+        var bySite = {};
+        var order = [];
+        var dirBySite = {};
+        cards.forEach(function (card) {
+          var label = card.site || '其他';
+          if (!bySite[label]) {
+            bySite[label] = [];
+            dirBySite[label] = [];
+            order.push(label);
+          }
+          bySite[label].push(card);
+          var topDir = String(card.dir).split('/')[0];
+          if (dirBySite[label].indexOf(topDir) < 0) dirBySite[label].push(topDir);
+        });
+        groups = order.map(function (label) {
+          return { label: label, cards: bySite[label], dirs: dirBySite[label] };
+        });
+        renderGroups();
         applyFilter();
       });
     })['catch'](function (e) {
