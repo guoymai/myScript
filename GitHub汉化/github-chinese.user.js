@@ -1,9 +1,9 @@
 // ==UserScript==
-// @name         GitHub 界面中文化 · 悬浮开关
-// @name:en      GitHub Chinese UI · Floating Toggle
+// @name         GitHub 界面中文化
+// @name:en      GitHub UI Chinese Localization
 // @namespace    dumate.github-chinese
-// @version      1.10.0
-// @description  中文化 GitHub 界面（词库来自 maboloshi/github-chinese，已内联，离线可用）：菜单、按钮、标题、设置项、仓库介绍翻译；新增界面语言自动检测（英文界面自动翻译、已是中文界面保持原文）与可拖动悬浮按钮，一键在译文与英文原文之间切换，手动选择在当前标签页内记住。
+// @version      1.11.0
+// @description  中文化 GitHub 界面（词库来自 maboloshi/github-chinese，已内联，离线可用）：菜单、按钮、标题、设置项、仓库介绍翻译；新增界面语言自动检测、可拖动悬浮按钮与齿轮菜单（一键还原原文，正则功能 / 描述翻译 / 自动检测开关），支持检查更新并打开安装页。
 // @author       沙漠之子（原作者）· DuMate（二改）
 // @copyright    2021, 沙漠之子 (https://maboloshi.github.io/Blog)；原作源自 52cik/github-hans
 // @icon         https://github.githubassets.com/pinned-octocat.svg
@@ -23,7 +23,10 @@
 // @grant        GM_registerMenuCommand
 // @grant        GM_unregisterMenuCommand
 // @grant        GM_notification
+// @grant        GM_openInTab
 // @connect      fanyi.iflyrec.com
+// @connect      raw.githubusercontent.com
+// @connect      cdn.jsdelivr.net
 // @updateURL    https://raw.githubusercontent.com/guoymai/myScript/master/GitHub%E6%B1%89%E5%8C%96/github-chinese.user.js
 // @downloadURL  https://raw.githubusercontent.com/guoymai/myScript/master/GitHub%E6%B1%89%E5%8C%96/github-chinese.user.js
 // ==/UserScript==
@@ -35,7 +38,10 @@
  *   1. 把上游 @require 的 locals.js 词库内联进脚本，单文件离线可用（国内网络也能装上）；
  *   2. 新增「自动检测」：读取 <html lang> 判断界面是否已是中文，英文界面自动翻译、
  *      已是中文界面保持原文；站内跳转（Turbo / popstate）沿用当前状态；
- *   3. 新增可拖动悬浮按钮，只负责在「译文」与「英文原文」之间切换（还原原文按节点记录逐项恢复）。
+ *   3. 新增可拖动悬浮按钮（一键在译文与英文原文之间切换），按钮后紧跟齿轮：
+ *      齿轮菜单里是「正则功能 / 描述翻译 / 自动检测」开关与「检查更新」；
+ *   4. 脚本支持检查更新（24 小时静默检查 + 手动检查），发现新版本打开安装地址；
+ *      管理器菜单只保留「检查更新」一项。
  */
 
 (function () {
@@ -32221,44 +32227,77 @@ defineI18nPage(I18N["zh-CN"], "repository/agents", () => ({
                     --ghc-button-bg: #21262d;
                 }
             }
-
-            /* 悬浮开关按钮（本版新增）：只负责在译文与原文之间切换 */
+            /* 悬浮按钮（本版新增）：主按钮一键切换译文 / 原文，右侧紧跟齿轮打开操作菜单 */
             #ghc-fab {
                 position: fixed;
                 z-index: 2147483000;
                 display: inline-flex;
-                align-items: center;
-                gap: 7px;
+                align-items: stretch;
                 height: 38px;
-                padding: 0 14px 0 12px;
                 margin: 0;
                 border-radius: 999px;
-                border: 1px solid rgba(255, 255, 255, .18);
-                background: linear-gradient(135deg, #5b8def, #8b6ef2);
-                color: #fff;
-                cursor: grab;
                 font: 600 13px/1 -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
                 letter-spacing: .02em;
                 white-space: nowrap;
                 user-select: none;
                 -webkit-user-select: none;
                 touch-action: none;
-                box-shadow: 0 10px 26px rgba(91, 141, 239, .38), 0 2px 6px rgba(0, 0, 0, .25);
-                transition: box-shadow .18s cubic-bezier(.2, .8, .3, 1), filter .18s cubic-bezier(.2, .8, .3, 1);
+                text-align: left;
+                filter: drop-shadow(0 10px 22px rgba(91, 141, 239, .34));
+                transition: filter .18s cubic-bezier(.2, .8, .3, 1);
             }
-            #ghc-fab:hover {
-                filter: brightness(1.06);
-                box-shadow: 0 14px 32px rgba(91, 141, 239, .5), 0 2px 8px rgba(0, 0, 0, .3);
+            #ghc-fab button {
+                appearance: none;
+                -webkit-appearance: none;
+                margin: 0;
+                height: 38px;
+                border: 1px solid rgba(255, 255, 255, .18);
+                color: #fff;
+                font: inherit;
+                letter-spacing: inherit;
+                display: inline-flex;
+                align-items: center;
+                cursor: pointer;
+                touch-action: none;
+                transition: filter .15s;
             }
-            #ghc-fab:focus-visible {
+            #ghc-fab button:focus-visible {
                 outline: 2px solid #5b8def;
                 outline-offset: 2px;
             }
-            #ghc-fab.dragging {
-                cursor: grabbing;
-                transition: none;
+            #ghc-fab button:hover {
+                filter: brightness(1.08);
             }
-            #ghc-fab svg {
+            #ghc-fab .ghc-fab-main {
+                gap: 7px;
+                padding: 0 12px 0 13px;
+                border-radius: 999px 0 0 999px;
+                border-right: 0;
+                background: linear-gradient(135deg, #5b8def, #8b6ef2);
+            }
+            #ghc-fab .ghc-fab-gear {
+                position: relative;
+                width: 34px;
+                justify-content: center;
+                padding: 0;
+                border-radius: 0 999px 999px 0;
+                border-left: 1px solid rgba(255, 255, 255, .24);
+                background: linear-gradient(135deg, #6a75f0, #9a74f2);
+            }
+            #ghc-fab[data-state="off"] .ghc-fab-main {
+                background: linear-gradient(135deg, #57606a, #3d444d);
+            }
+            #ghc-fab[data-state="off"] .ghc-fab-gear {
+                background: linear-gradient(135deg, #4a525c, #333a42);
+            }
+            #ghc-fab .ghc-fab-gear[aria-expanded="true"] {
+                filter: brightness(1.1);
+            }
+            #ghc-fab.dragging .ghc-fab-main,
+            #ghc-fab.dragging .ghc-fab-gear {
+                cursor: grabbing;
+            }
+            #ghc-fab .ghc-fab-main svg {
                 width: 15px;
                 height: 15px;
                 flex: 0 0 auto;
@@ -32268,12 +32307,106 @@ defineI18nPage(I18N["zh-CN"], "repository/agents", () => ({
                 stroke-linecap: round;
                 stroke-linejoin: round;
             }
-            #ghc-fab[data-state="off"] {
-                background: linear-gradient(135deg, #57606a, #3d444d);
-                box-shadow: 0 10px 24px rgba(31, 35, 40, .35), 0 2px 6px rgba(0, 0, 0, .25);
+            #ghc-fab .ghc-fab-gear svg {
+                width: 15px;
+                height: 15px;
+                fill: none;
+                stroke: currentColor;
+                stroke-width: 1.7;
+                stroke-linecap: round;
+                stroke-linejoin: round;
             }
-            #ghc-fab[data-state="off"]:hover {
-                box-shadow: 0 14px 30px rgba(31, 35, 40, .42), 0 2px 8px rgba(0, 0, 0, .3);
+            #ghc-fab .ghc-fab-badge {
+                display: none;
+                position: absolute;
+                top: 5px;
+                right: 5px;
+                width: 8px;
+                height: 8px;
+                border-radius: 50%;
+                background: #f0883e;
+                box-shadow: 0 0 0 2px rgba(18, 22, 31, .55);
+            }
+            #ghc-fab.has-update .ghc-fab-badge {
+                display: block;
+            }
+            #ghc-fab .ghc-fab-menu {
+                position: absolute;
+                z-index: 5;
+                min-width: 208px;
+                max-width: min(280px, calc(100vw - 16px));
+                padding: 6px;
+                border-radius: 13px;
+                border: 1px solid rgba(255, 255, 255, .12);
+                background: linear-gradient(180deg, #151a24, #0e121a);
+                box-shadow: 0 18px 44px rgba(0, 0, 0, .55), 0 2px 8px rgba(0, 0, 0, .35);
+                font: 500 13px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+                letter-spacing: 0;
+                white-space: nowrap;
+                color: #dfe5ef;
+                text-align: left;
+                cursor: default;
+            }
+            #ghc-fab .ghc-fab-menu[hidden] {
+                display: none;
+            }
+            #ghc-fab .ghc-menu-row {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 14px;
+                padding: 8px 10px;
+                border-radius: 9px;
+                cursor: pointer;
+                outline: none;
+            }
+            #ghc-fab .ghc-menu-row:hover,
+            #ghc-fab .ghc-menu-row:focus-visible {
+                background: rgba(255, 255, 255, .075);
+            }
+            #ghc-fab .ghc-menu-label {
+                color: #e3e8f1;
+                font-weight: 600;
+            }
+            #ghc-fab .ghc-menu-sep {
+                height: 1px;
+                margin: 5px 6px;
+                background: rgba(255, 255, 255, .08);
+            }
+            #ghc-fab .ghc-switch {
+                position: relative;
+                width: 30px;
+                height: 17px;
+                border-radius: 999px;
+                background: #3a4250;
+                flex: 0 0 auto;
+                transition: background .15s;
+            }
+            #ghc-fab .ghc-switch i {
+                position: absolute;
+                top: 2px;
+                left: 2px;
+                width: 13px;
+                height: 13px;
+                border-radius: 50%;
+                background: #cfd6e2;
+                transition: transform .15s cubic-bezier(.2, .8, .3, 1), background .15s;
+            }
+            #ghc-fab .ghc-menu-row.on .ghc-switch {
+                background: linear-gradient(135deg, #5b8def, #8b6ef2);
+            }
+            #ghc-fab .ghc-menu-row.on .ghc-switch i {
+                transform: translateX(13px);
+                background: #fff;
+            }
+            #ghc-fab .ghc-menu-hint {
+                font-size: 11.5px;
+                color: #8b94a5;
+                font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            }
+            #ghc-fab .ghc-menu-hint.new {
+                color: #f0a35e;
+                font-weight: 600;
             }
         `
     };
@@ -32385,6 +32518,7 @@ defineI18nPage(I18N["zh-CN"], "repository/agents", () => ({
         function doInitTrans() {
             ensureFab();
             applyPage('首次载入');
+            scheduleUpdateCheck();
         }
 
         if (document.readyState === 'interactive' || document.readyState === 'complete') {
@@ -33702,83 +33836,172 @@ defineI18nPage(I18N["zh-CN"], "repository/agents", () => ({
         }
     }
 
-    /**
-     * 2. 静态菜单创建
-     * @param {Object} config - 菜单配置
-     */
-    function createMenuCommand(config) {
-        const { label, key, callback } = config;
-        let menuId;
+    /* =========================== 版本与更新检查 =========================== */
 
-        // 生成菜单标签（根据当前状态）
-        const getMenuLabel = () =>
-            `${State.featureSet[key] ? "禁用" : "启用"} ${label}`;
+    const VERSION = '1.11.0';
+    const UPDATE_URLS = [
+        'https://raw.githubusercontent.com/guoymai/myScript/master/GitHub%E6%B1%89%E5%8C%96/github-chinese.user.js',
+        'https://cdn.jsdelivr.net/gh/guoymai/myScript@master/GitHub%E6%B1%89%E5%8C%96/github-chinese.user.js'
+    ];
+    const UPDATE_INTERVAL = 24 * 3600 * 1000; // 24 小时静默检查一次
+    const UPD_KEY = 'ghc.upd.v1';
 
-        // 切换功能状态
-        const toggle = () => {
-            const newState = !State.featureSet[key];
-            // 保存到存储
-            GM_setValue(key, newState);
-            State.featureSet[key] = newState;
-            // 显示通知
-            GM_notification(`${label}已${newState ? '启用' : '禁用'}`);
+    let updateChecking = false;   // 正在检查更新
+    let updateStatus = '';        // 手动检查时齿轮菜单里显示的状态（关闭菜单即清除）
+    let updateTimerSet = false;   // 静默检查定时器只排一次
 
-            // 执行回调
-            callback?.(newState);
+    function loadUpd() {
+        try {
+            const raw = typeof GM_getValue === 'function' ? GM_getValue(UPD_KEY, null) : null;
+            const data = typeof raw === 'string' ? JSON.parse(raw) : raw;
+            if (data && typeof data === 'object') {
+                return { lastCheck: Number(data.lastCheck) || 0, latest: String(data.latest || '') };
+            }
+        } catch (e) { /* 忽略损坏的存储值 */ }
+        return { lastCheck: 0, latest: '' };
+    }
 
-            // 重新注册菜单（更新标签）
-            GM_unregisterMenuCommand(menuId);
-            menuId = GM_registerMenuCommand(getMenuLabel(), toggle);
+    function saveUpd(data) {
+        try {
+            if (typeof GM_setValue === 'function') GM_setValue(UPD_KEY, data);
+        } catch (e) { /* 存储失败不影响使用 */ }
+    }
+
+    /* 版本比较：'1.10.0' > '1.9.9'；返回 -1 / 0 / 1 */
+    function cmpVersion(a, b) {
+        const pa = String(a || '').replace(/^v/i, '').split('.');
+        const pb = String(b || '').replace(/^v/i, '').split('.');
+        const len = Math.max(pa.length, pb.length);
+        for (let i = 0; i < len; i += 1) {
+            const x = parseInt(pa[i], 10) || 0;
+            const y = parseInt(pb[i], 10) || 0;
+            if (x !== y) return x > y ? 1 : -1;
+        }
+        return 0;
+    }
+
+    /* 从脚本头部元数据块解析 @version */
+    function parseVersionHead(text) {
+        if (!text) return null;
+        const lines = String(text).split(/\r?\n/).slice(0, 60);
+        for (const line of lines) {
+            const m = /@version\s+v?(\d+(?:\.\d+){1,3})\s*$/.exec(line);
+            if (m) return m[1];
+        }
+        return null;
+    }
+
+    /* 只取响应前 8 KB 足够解析 @version；带 Range 头，服务端不支持时也能从全文前缀解析 */
+    function gmGetText(url) {
+        return new Promise((resolve, reject) => {
+            if (typeof GM_xmlhttpRequest !== 'function') {
+                reject(new Error('当前环境不支持网络请求'));
+                return;
+            }
+            GM_xmlhttpRequest({
+                method: 'GET',
+                url: url,
+                headers: { Range: 'bytes=0-4095', Accept: 'text/plain' },
+                timeout: 15000,
+                onload: res => resolve(String((res && res.responseText) || '').slice(0, 8192)),
+                onerror: () => reject(new Error('网络错误')),
+                ontimeout: () => reject(new Error('请求超时')),
+            });
+        });
+    }
+
+    /* 依次尝试各更新源（GitHub raw → jsDelivr 镜像），返回远端 @version；全部失败则 reject */
+    function fetchRemoteVersion() {
+        let index = 0;
+        const tryNext = () => {
+            if (index >= UPDATE_URLS.length) return Promise.reject(new Error('更新源不可达'));
+            const url = UPDATE_URLS[index++];
+            return gmGetText(url).then(text => {
+                const version = parseVersionHead(text);
+                if (!version) throw new Error('响应里没有版本号');
+                return version;
+            }).catch(() => tryNext());
         };
+        return tryNext();
+    }
 
-        // 初始注册菜单
-        menuId = GM_registerMenuCommand(getMenuLabel(), toggle);
+    /* 打开 raw .user.js：脚本管理器会拦截并弹出更新 / 安装页 */
+    function openUpdateInstall() {
+        const url = UPDATE_URLS[0];
+        try {
+            if (typeof GM_openInTab === 'function') {
+                GM_openInTab(url, { active: true });
+                return;
+            }
+        } catch (e) { /* 回退到 window.open */ }
+        try {
+            window.open(url, '_blank');
+        } catch (e) {
+            updateStatus = '请手动打开脚本主页更新';
+            syncFabMenu();
+        }
     }
 
     /**
-     * 3. 主菜单设置
+     * 检查更新
+     * @param {boolean} manual - true：用户点齿轮菜单 / 管理器菜单触发，菜单里显示进度与结果；
+     *                           false：每 24 小时静默检查，只在齿轮上点一个提示圆点
      */
-    function setupMenuCommands() {
-        const menuConfigs = [
-            {
-                label: "正则功能",
-                key: "enable_RegExp",
-                callback: (enabled) => {
-                    // 缓存里可能存着「关闭正则时算出的未命中结果」，切换后必须先失效
-                    resetTransCache();
-                    if (enabled && State.translationEnabled && State.pageConfig) traversePage('菜单触发遍历');
+    function checkUpdate(manual) {
+        if (updateChecking) return;
+        updateChecking = true;
+        if (manual) {
+            updateStatus = '检查中…';
+            syncFabMenu();
+        }
+        fetchRemoteVersion().then(remoteVersion => {
+            updateChecking = false;
+            const data = loadUpd();
+            data.lastCheck = Date.now();
+            const newer = cmpVersion(remoteVersion, VERSION) > 0;
+            data.latest = newer ? remoteVersion : '';
+            saveUpd(data);
+            if (manual) {
+                if (newer) {
+                    updateStatus = '发现 v' + remoteVersion + '，正在打开安装页…';
+                    syncFabMenu();
+                    openUpdateInstall();
+                } else {
+                    updateStatus = '已是最新 v' + VERSION;
+                    syncFabMenu();
                 }
-            },
-            {
-                label: "描述翻译",
-                key: "enable_transDesc",
-                callback: (enabled) => {
-                    if (enabled) {
-                        mountDescButton();
-                    } else {
-                        // 禁用描述翻译，移除所有按钮；重新启用时再挂
-                        document.querySelectorAll('.translate-button')
-                            .forEach(button => button.remove());
-                    }
-                }
-            },
-            {
-                label: "自动检测",
-                key: "enable_autoDetect",
-                callback: (enabled) => {
-                    if (!enabled) return;
-                    // 重新交给自动检测：清掉本标签页的手动选择，按界面语言重新判定
-                    writeTabOverride('');
-                    setTranslationEnabled(State.initialLang !== 'zh', { manual: false });
-                }
+            } else {
+                updateStatus = '';
+                syncFabMenu(); // 有新版时齿轮右上角出现橙色小圆点
             }
-        ];
+        }).catch(err => {
+            updateChecking = false;
+            if (manual) {
+                updateStatus = '检查失败：' + ((err && err.message) || '网络不通');
+                syncFabMenu();
+            }
+        });
+    }
 
-        // 为每个配置创建静态菜单
-        menuConfigs.forEach(config => createMenuCommand(config));
+    /* 载入 8 秒后静默检查一次（24 小时内查过就跳过） */
+    function scheduleUpdateCheck() {
+        if (updateTimerSet) return;
+        updateTimerSet = true;
+        setTimeout(() => {
+            try {
+                const data = loadUpd();
+                if (!data.lastCheck || Date.now() - data.lastCheck > UPDATE_INTERVAL) checkUpdate(false);
+            } catch (e) { /* 静默检查失败不打扰页面 */ }
+        }, 8000);
+    }
 
-        // 初始化动态菜单
-        refreshMenuStates();
+    /* =========================== 管理器菜单 =========================== */
+
+    /* 管理器菜单只保留「检查更新」；其余开关都在悬浮按钮后的齿轮菜单里 */
+    function setupMenuCommands() {
+        if (typeof GM_registerMenuCommand === 'function') {
+            GM_registerMenuCommand('检查更新', () => checkUpdate(true));
+        }
     }
 
     /* =========================== 自动检测（界面语言） =========================== */
@@ -33922,7 +34145,7 @@ defineI18nPage(I18N["zh-CN"], "repository/agents", () => ({
     /**
      * 切换翻译总开关
      * @param {boolean} enabled - true 显示译文，false 还原原文
-     * @param {Object} [options] - manual: 用户点悬浮按钮 / 菜单触发，写入本标签页记忆
+     * @param {Object} [options] - manual: 用户点悬浮按钮触发，写入本标签页记忆
      */
     function setTranslationEnabled(enabled, options) {
         const opts = options || {};
@@ -33952,7 +34175,7 @@ defineI18nPage(I18N["zh-CN"], "repository/agents", () => ({
         updateFab();
     }
 
-    /* =========================== 悬浮按钮（可拖动 · 翻译 / 还原原文） =========================== */
+    /* =========================== 悬浮按钮 + 齿轮菜单 =========================== */
 
     const FAB_ID = 'ghc-fab';
     const FAB_POS_KEY = 'ghc.fab.pos.v1';
@@ -33962,13 +34185,17 @@ defineI18nPage(I18N["zh-CN"], "repository/agents", () => ({
         '<path d="M11.2 5.5c-.7 3.5-3.2 6.3-6.8 7.9"/>' +
         '<path d="M13 20.5l3.9-9 3.9 9"/><path d="M14.4 17.4h5"/>' +
         '</svg>';
+    const GEAR_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">' +
+        '<circle cx="12" cy="12" r="3"/>' +
+        '<path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 11-4 0v-.09a1.65 1.65 0 00-1-1.51 1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 11-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 110-4h.09a1.65 1.65 0 001.51-1 1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 112.83-2.83l.06.06a1.65 1.65 0 001.82.33h.08a1.65 1.65 0 001-1.51V3a2 2 0 114 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 112.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82v.08a1.65 1.65 0 001.51 1H21a2 2 0 110 4h-.09a1.65 1.65 0 00-1.51 1z"/>' +
+        '</svg>';
 
-    let fabEl = null;         // 当前按钮元素（Turbo 换 body 后会重建）
+    let fabEl = null;         // 当前悬浮按钮容器（Turbo 换 body 后会重建）
     let fabPos = null;        // { x, y } 视口坐标（left / top）
     let fabDrag = null;       // 拖动中的状态
     let fabLastDragEnd = 0;   // 最近一次拖动结束时间：用来吞掉拖动后的 click
     let fabResizeBound = false;
-    let fabBoundEl = null;
+    let fabDocBound = false;
 
     function loadFabPos() {
         try {
@@ -33987,7 +34214,7 @@ defineI18nPage(I18N["zh-CN"], "repository/agents", () => ({
 
     function clampFabPos(x, y) {
         const margin = 6;
-        const width = fabEl ? fabEl.offsetWidth : 96;
+        const width = fabEl ? fabEl.offsetWidth : 140;
         const height = fabEl ? fabEl.offsetHeight : 38;
         const vw = window.innerWidth || (document.documentElement && document.documentElement.clientWidth) || 0;
         const vh = window.innerHeight || (document.documentElement && document.documentElement.clientHeight) || 0;
@@ -34004,45 +34231,192 @@ defineI18nPage(I18N["zh-CN"], "repository/agents", () => ({
         if (!fabEl) return;
         fabEl.style.left = Math.round(fabPos.x) + 'px';
         fabEl.style.top = Math.round(fabPos.y) + 'px';
+        if (isFabMenuOpen()) positionFabMenu();
     }
 
     function defaultFabPos() {
-        const width = fabEl ? fabEl.offsetWidth : 96;
+        const width = fabEl ? fabEl.offsetWidth : 140;
         const height = fabEl ? fabEl.offsetHeight : 38;
         const vw = window.innerWidth || (document.documentElement && document.documentElement.clientWidth) || 0;
         const vh = window.innerHeight || (document.documentElement && document.documentElement.clientHeight) || 0;
         return { x: vw - width - 22, y: vh - height - 86 };
     }
 
+    function fabMenuRow(act, label) {
+        return '<div class="ghc-menu-row" role="menuitemcheckbox" tabindex="0" aria-checked="false" data-act="' + act + '">' +
+            '<span class="ghc-menu-label">' + label + '</span>' +
+            '<span class="ghc-switch" aria-hidden="true"><i></i></span>' +
+            '</div>';
+    }
+
     /**
-     * 更新按钮文案与状态：按钮只做一件事——在译文与原文之间切换
+     * 主按钮只做一件事：在译文与原文之间切换
      */
     function updateFab() {
         if (!fabEl || !fabEl.isConnected) return;
         const on = State.translationEnabled;
         fabEl.dataset.state = on ? 'on' : 'off';
+        const mainBtn = fabEl.querySelector('.ghc-fab-main');
         const label = fabEl.querySelector('.ghc-fab-label');
         if (label) label.textContent = on ? '还原原文' : '翻译中文';
         const tip = on
             ? '当前显示中文译文 · 点击还原英文原文（按住可拖动）'
             : '当前显示英文原文 · 点击翻译成中文（按住可拖动）';
-        fabEl.title = tip;
-        fabEl.setAttribute('aria-label', tip);
-        fabEl.setAttribute('aria-pressed', on ? 'true' : 'false');
+        if (mainBtn) {
+            mainBtn.title = tip;
+            mainBtn.setAttribute('aria-label', tip);
+            mainBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+        }
+        syncFabMenu();
         // 文案或状态变化后按钮宽度可能改变：贴边时重新夹回视口内
         if (fabPos) {
             const clamped = clampFabPos(fabPos.x, fabPos.y);
-            if (clamped.x !== fabPos.x || clamped.y !== fabPos.y) applyFabPos(fabPos);
+            if (clamped.x !== fabPos.x || clamped.y !== fabPos.y) {
+                fabPos = clamped;
+                fabEl.style.left = Math.round(fabPos.x) + 'px';
+                fabEl.style.top = Math.round(fabPos.y) + 'px';
+                if (isFabMenuOpen()) positionFabMenu();
+            }
         }
     }
 
-    function bindFabEvents(btn) {
-        if (fabBoundEl === btn) return;
-        fabBoundEl = btn;
+    /**
+     * 同步齿轮菜单：三个开关的勾选态 + 检查更新一行（版本 / 发现新版本 / 手动检查状态）
+     */
+    function syncFabMenu() {
+        if (!fabEl || !fabEl.isConnected) return;
+        const map = { regexp: 'enable_RegExp', transDesc: 'enable_transDesc', autoDetect: 'enable_autoDetect' };
+        fabEl.querySelectorAll('.ghc-menu-row[data-act]').forEach(row => {
+            const act = row.dataset.act;
+            if (act === 'checkUpdate' || !(act in map)) return;
+            const on = !!State.featureSet[map[act]];
+            row.setAttribute('aria-checked', on ? 'true' : 'false');
+            row.classList.toggle('on', on);
+        });
+
+        const upd = loadUpd();
+        const hasNew = !!upd.latest && cmpVersion(upd.latest, VERSION) > 0;
+        fabEl.classList.toggle('has-update', hasNew);
+
+        const hint = fabEl.querySelector('.ghc-menu-hint');
+        if (hint) {
+            if (updateChecking) {
+                hint.textContent = '检查中…';
+                hint.classList.remove('new');
+            } else if (updateStatus) {
+                hint.textContent = updateStatus;
+                hint.classList.toggle('new', hasNew);
+            } else if (hasNew) {
+                hint.textContent = '发现 v' + upd.latest;
+                hint.classList.add('new');
+            } else {
+                hint.textContent = 'v' + VERSION;
+                hint.classList.remove('new');
+            }
+        }
+        const gear = fabEl.querySelector('.ghc-fab-gear');
+        if (gear) {
+            gear.setAttribute('aria-label', hasNew
+                ? '更多操作（发现新版本 v' + upd.latest + '）'
+                : '更多操作');
+        }
+    }
+
+    function isFabMenuOpen() {
+        const menu = fabEl && fabEl.querySelector('.ghc-fab-menu');
+        return !!(menu && !menu.hidden);
+    }
+
+    /* 菜单贴着按钮：优先在按钮上方，上方放不下就放下方；水平方向尽量右对齐，越界则夹回视口 */
+    function positionFabMenu() {
+        if (!fabEl) return;
+        const menu = fabEl.querySelector('.ghc-fab-menu');
+        if (!menu || menu.hidden) return;
+        const rect = fabEl.getBoundingClientRect();
+        const vw = window.innerWidth || (document.documentElement && document.documentElement.clientWidth) || 0;
+        const vh = window.innerHeight || (document.documentElement && document.documentElement.clientHeight) || 0;
+        const mw = menu.offsetWidth;
+        const mh = menu.offsetHeight;
+        let top = rect.top - mh - 8;
+        if (top < 8) top = rect.bottom + 8;
+        if (top + mh > vh - 8) top = Math.max(8, vh - mh - 8);
+        let left = rect.right - mw;
+        if (left < 8) left = rect.left;
+        if (left + mw > vw - 8) left = Math.max(8, vw - mw - 8);
+        menu.style.left = Math.round(left - rect.left) + 'px';
+        menu.style.top = Math.round(top - rect.top) + 'px';
+    }
+
+    function openFabMenu() {
+        if (!fabEl) return;
+        const menu = fabEl.querySelector('.ghc-fab-menu');
+        const gear = fabEl.querySelector('.ghc-fab-gear');
+        if (!menu) return;
+        syncFabMenu();
+        menu.hidden = false;
+        if (gear) gear.setAttribute('aria-expanded', 'true');
+        positionFabMenu();
+    }
+
+    function closeFabMenu() {
+        if (!fabEl) return;
+        const menu = fabEl.querySelector('.ghc-fab-menu');
+        const gear = fabEl.querySelector('.ghc-fab-gear');
+        if (!menu || menu.hidden) return;
+        menu.hidden = true;
+        if (gear) gear.setAttribute('aria-expanded', 'false');
+        updateStatus = '';
+        syncFabMenu();
+    }
+
+    function toggleFabMenu() {
+        if (isFabMenuOpen()) closeFabMenu();
+        else openFabMenu();
+    }
+
+    /* 齿轮菜单里的开关：与旧的管理器菜单开关行为一致 */
+    function setFeature(key, enabled) {
+        if (!(key in State.featureSet)) return;
+        State.featureSet[key] = enabled;
+        try { GM_setValue(key, enabled); } catch (e) { /* 存储失败仍生效 */ }
+
+        if (key === 'enable_RegExp') {
+            // 缓存里可能存着「关闭正则时算出的未命中结果」，切换后必须先失效
+            resetTransCache();
+            if (enabled && State.translationEnabled && State.pageConfig) traversePage('菜单触发遍历');
+        } else if (key === 'enable_transDesc') {
+            if (enabled) {
+                if (State.translationEnabled) safe(mountDescButton, '描述翻译')();
+            } else {
+                document.querySelectorAll('.translate-button').forEach(button => button.remove());
+            }
+        } else if (key === 'enable_autoDetect') {
+            if (enabled) {
+                // 重新交给自动检测：清掉本标签页的手动选择，按界面语言重新判定
+                writeTabOverride('');
+                setTranslationEnabled(State.initialLang !== 'zh', { manual: false });
+            }
+        }
+        syncFabMenu();
+    }
+
+    function handleFabMenuAction(act) {
+        if (act === 'checkUpdate') {
+            checkUpdate(true);
+            return;
+        }
+        const map = { regexp: 'enable_RegExp', transDesc: 'enable_transDesc', autoDetect: 'enable_autoDetect' };
+        if (act in map) setFeature(map[act], !State.featureSet[map[act]]);
+    }
+
+    /* 主按钮与齿轮共用拖动：按住移动超过 5px 才算拖动，松手记住位置 */
+    function bindFabDrag(btn) {
+        if (btn.__ghcDragBound) return;
+        btn.__ghcDragBound = true;
 
         btn.addEventListener('pointerdown', (event) => {
             if (event.pointerType === 'mouse' && event.button !== 0) return;
-            const rect = btn.getBoundingClientRect();
+            const rect = fabEl.getBoundingClientRect();
             fabDrag = {
                 id: event.pointerId,
                 startX: event.clientX,
@@ -34060,8 +34434,11 @@ defineI18nPage(I18N["zh-CN"], "repository/agents", () => ({
             const dx = event.clientX - fabDrag.startX;
             const dy = event.clientY - fabDrag.startY;
             if (!fabDrag.moved && Math.abs(dx) < 5 && Math.abs(dy) < 5) return;
-            fabDrag.moved = true;
-            btn.classList.add('dragging');
+            if (!fabDrag.moved) {
+                fabDrag.moved = true;
+                if (fabEl) fabEl.classList.add('dragging');
+                closeFabMenu();
+            }
             applyFabPos({ x: fabDrag.originX + dx, y: fabDrag.originY + dy });
             event.preventDefault();
             event.stopPropagation();
@@ -34072,7 +34449,7 @@ defineI18nPage(I18N["zh-CN"], "repository/agents", () => ({
             if (event && event.pointerId !== undefined && fabDrag.id !== event.pointerId) return;
             const moved = fabDrag.moved;
             fabDrag = null;
-            btn.classList.remove('dragging');
+            if (fabEl) fabEl.classList.remove('dragging');
             try { btn.releasePointerCapture(event.pointerId); } catch (e) { /* 忽略 */ }
             if (moved) {
                 fabLastDragEnd = Date.now();
@@ -34081,14 +34458,65 @@ defineI18nPage(I18N["zh-CN"], "repository/agents", () => ({
         };
         btn.addEventListener('pointerup', endDrag);
         btn.addEventListener('pointercancel', endDrag);
+    }
 
-        btn.addEventListener('click', (event) => {
+    function bindFabEvents(wrap) {
+        if (wrap.__ghcFabBound) return;
+        wrap.__ghcFabBound = true;
+
+        const mainBtn = wrap.querySelector('.ghc-fab-main');
+        const gearBtn = wrap.querySelector('.ghc-fab-gear');
+        const menu = wrap.querySelector('.ghc-fab-menu');
+        if (!mainBtn || !gearBtn || !menu) return;
+
+        bindFabDrag(mainBtn);
+        bindFabDrag(gearBtn);
+
+        mainBtn.addEventListener('click', (event) => {
             event.preventDefault();
             event.stopPropagation();
             // 拖动松手后浏览器还会补一个 click：不当作点击
             if (Date.now() - fabLastDragEnd < 350) return;
+            if (isFabMenuOpen()) closeFabMenu();
             setTranslationEnabled(!State.translationEnabled, { manual: true });
         });
+
+        gearBtn.addEventListener('click', (event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            if (Date.now() - fabLastDragEnd < 350) return;
+            toggleFabMenu();
+        });
+
+        menu.addEventListener('click', (event) => {
+            const row = event.target && event.target.closest && event.target.closest('.ghc-menu-row');
+            if (!row) return;
+            event.preventDefault();
+            event.stopPropagation();
+            handleFabMenuAction(row.dataset.act);
+        });
+
+        menu.addEventListener('keydown', (event) => {
+            if (event.key !== 'Enter' && event.key !== ' ') return;
+            const row = event.target && event.target.closest && event.target.closest('.ghc-menu-row');
+            if (!row) return;
+            event.preventDefault();
+            event.stopPropagation();
+            handleFabMenuAction(row.dataset.act);
+        });
+
+        if (!fabDocBound) {
+            fabDocBound = true;
+            // 点按钮外面的任意位置关闭齿轮菜单
+            document.addEventListener('click', (event) => {
+                if (!isFabMenuOpen()) return;
+                if (fabEl && event.target && fabEl.contains(event.target)) return;
+                closeFabMenu();
+            });
+            document.addEventListener('keydown', (event) => {
+                if (event.key === 'Escape' && isFabMenuOpen()) closeFabMenu();
+            });
+        }
     }
 
     /**
@@ -34104,13 +34532,24 @@ defineI18nPage(I18N["zh-CN"], "repository/agents", () => ({
             return existing;
         }
 
-        const btn = document.createElement('button');
-        btn.id = FAB_ID;
-        btn.type = 'button';
-        btn.innerHTML = FAB_ICON + '<span class="ghc-fab-label"></span>';
-        document.body.appendChild(btn);
-        fabEl = btn;
-        bindFabEvents(btn);
+        const wrap = document.createElement('div');
+        wrap.id = FAB_ID;
+        wrap.innerHTML =
+            '<button type="button" class="ghc-fab-main" id="ghc-fab-toggle">' + FAB_ICON + '<span class="ghc-fab-label"></span></button>' +
+            '<button type="button" class="ghc-fab-gear" id="ghc-fab-gear" aria-label="更多操作" aria-haspopup="menu" aria-expanded="false">' + GEAR_ICON + '<span class="ghc-fab-badge" aria-hidden="true"></span></button>' +
+            '<div class="ghc-fab-menu" id="ghc-fab-menu" role="menu" aria-label="脚本操作" hidden>' +
+                fabMenuRow('regexp', '正则功能') +
+                fabMenuRow('transDesc', '描述翻译') +
+                fabMenuRow('autoDetect', '自动检测') +
+                '<div class="ghc-menu-sep" role="separator"></div>' +
+                '<div class="ghc-menu-row" role="menuitem" tabindex="0" data-act="checkUpdate">' +
+                    '<span class="ghc-menu-label">检查更新</span>' +
+                    '<span class="ghc-menu-hint" id="ghc-upd-hint"></span>' +
+                '</div>' +
+            '</div>';
+        document.body.appendChild(wrap);
+        fabEl = wrap;
+        bindFabEvents(wrap);
 
         // 先按当前状态写好文案并量出真实宽度，再落位置（否则按空标签宽度算会贴出屏幕）
         updateFab();
@@ -34123,7 +34562,7 @@ defineI18nPage(I18N["zh-CN"], "repository/agents", () => ({
                 if (fabEl && fabEl.isConnected && fabPos) applyFabPos(fabPos);
             });
         }
-        return btn;
+        return wrap;
     }
 
     /* =========================== 启动 =========================== */
