@@ -274,7 +274,7 @@
       </div>
       <div class="card">
         <h3>支持检查更新</h3>
-        <p>每 24 小时静默检查一次，发现新版只在齿轮右上角亮一个橙色小圆点；点齿轮菜单或管理器菜单里的「检查更新」立即检查，有新版本会打开安装地址交给脚本管理器弹出更新页。</p>
+        <p>每 24 小时静默检查一次，发现新版只在齿轮右上角亮一个橙色小圆点；点齿轮菜单或管理器菜单里的「检查更新」立即检查，有新版本会打开更新入口（raw 可达时直接交给脚本管理器弹更新页，只能走镜像时打开 GitHub Pages 安装页）。</p>
       </div>
       <div class="card">
         <h3>单文件零外链</h3>
@@ -313,7 +313,7 @@
         <tr><td>拖动</td><td>按住移动超过 5px 算拖动，松手写入 <code>ghc.fab.pos.v1</code>；拖动后的 <code>click</code> 会被吞掉，不会误触切换。</td></tr>
         <tr><td>手动选择</td><td>存在当前标签页：<code>sessionStorage['ghc.translate.override']</code> = <code>on</code> / <code>off</code>；关掉标签页即失效。</td></tr>
         <tr><td>齿轮菜单</td><td>主按钮后面紧跟的齿轮，点开有「正则功能」「描述翻译」「自动检测」三个开关（点击整行切换，带勾选态）和「检查更新」一行（右侧显示当前版本 / 发现的新版本 / 检查结果）；点外部或按 Esc 收起。</td></tr>
-        <tr><td>检查更新</td><td>每 24 小时静默检查一次（载入 8 秒后执行，24 小时内查过就跳过），有新版只在齿轮上亮橙色圆点；手动点「检查更新」会立即查，有新版用 <code>GM_openInTab</code> 打开 raw 脚本地址交给管理器更新。更新源先 GitHub raw、失败回退 jsDelivr 镜像；结果记在 <code>ghc.upd.v1</code>。</td></tr>
+        <tr><td>检查更新</td><td>每 24 小时静默检查一次（载入 8 秒后执行，24 小时内查过就跳过），有新版只在齿轮上亮橙色圆点；手动点「检查更新」会立即查：raw 可达时用 <code>GM_openInTab</code> 打开 raw 脚本地址交给管理器更新；只通镜像时打开 GitHub Pages 安装页，点页面里的「安装脚本」即可。更新源先 GitHub raw、失败回退 jsDelivr 镜像；结果记在 <code>ghc.upd.v1</code>。</td></tr>
         <tr><td>管理器菜单</td><td>只剩「检查更新」一项；描述翻译需要联网。</td></tr>
       </tbody>
     </table>
@@ -325,7 +325,7 @@
       <div class="fact"><u>2.2 MB</u><span>内联词库 locals.js</span></div>
       <div class="fact"><u>290</u><span>页面词库配置（含别名）</span></div>
       <div class="fact"><u>0 个</u><span>外部 @require / CDN 依赖</span></div>
-      <div class="fact"><u>86 项</u><span>浏览器自动化检查全部通过</span></div>
+      <div class="fact"><u>88 项</u><span>浏览器自动化检查全部通过</span></div>
     </div>
     <p>在真实仓库页 <code class="inline">github.com/guoymai/myScript</code> 上验证：仓库导航 Code / Issues / Pull requests 翻成中文、点按钮还原成英文、再点恢复；点齿轮弹出菜单且完整落在视口内；点「议题」做 Turbo 站内跳转后按钮随新页面重建、状态保持、新页面继续中文。离线用例覆盖检查更新（发现新版、已是最新、源失败回退镜像、24 小时静默检查亮红点）。</p>
     <div class="note">
@@ -374,7 +374,7 @@
     </details>
     <details>
       <summary>「检查更新」怎么工作？会自己弹页面吗？</summary>
-      <p>脚本每 24 小时静默检查一次（载入约 8 秒后执行，24 小时内查过就跳过）。静默检查发现新版本<b>不会</b>弹任何页面，只在齿轮右上角亮一个橙色小圆点，点开齿轮菜单会看到「发现 v…」。你主动点「检查更新」（齿轮菜单里，或脚本管理器菜单里唯一那一项）时才会显示「检查中… / 已是最新 v1.11.0 / 检查失败」，发现新版会用新标签打开 raw 脚本地址，由 Tampermonkey 等管理器弹出更新页。更新源先请求 GitHub raw，失败再回退 jsDelivr 镜像。</p>
+      <p>脚本每 24 小时静默检查一次（载入约 8 秒后执行，24 小时内查过就跳过）。静默检查发现新版本<b>不会</b>弹任何页面，只在齿轮右上角亮一个橙色小圆点，点开齿轮菜单会看到「发现 v…」。你主动点「检查更新」（齿轮菜单里，或脚本管理器菜单里唯一那一项）时才会显示「检查中… / 已是最新 v1.11.0 / 检查失败」，发现新版会用新标签打开更新入口：从 GitHub raw 查到新版时直接打开 raw 脚本地址，由 Tampermonkey 等管理器弹出更新页；raw 访问不了、走 jsDelivr 镜像查到新版时，打开的是 GitHub Pages 上的本脚本安装页，点「安装脚本」即可。更新源先请求 GitHub raw，失败再回退 jsDelivr 镜像（只取前 4 KB 解析版本号）。</p>
     </details>
     <details>
       <summary>为什么脚本管理器菜单里只剩「检查更新」了？</summary>
@@ -34266,6 +34266,7 @@ defineI18nPage(I18N["zh-CN"], "repository/agents", () => ({
     ];
     const UPDATE_INTERVAL = 24 * 3600 * 1000; // 24 小时静默检查一次
     const UPD_KEY = 'ghc.upd.v1';
+    const INSTALL_PAGE_URL = 'https://guoymai.github.io/myScript/GitHub%E6%B1%89%E5%8C%96/github-chinese-install.html';
 
     let updateChecking = false;   // 正在检查更新
     let updateStatus = '';        // 手动检查时齿轮菜单里显示的状态（关闭菜单即清除）
@@ -34331,24 +34332,30 @@ defineI18nPage(I18N["zh-CN"], "repository/agents", () => ({
         });
     }
 
-    /* 依次尝试各更新源（GitHub raw → jsDelivr 镜像），返回远端 @version；全部失败则 reject */
+    /* 依次尝试各更新源（GitHub raw → jsDelivr 镜像），返回 { version, index }；全部失败则 reject */
     function fetchRemoteVersion() {
         let index = 0;
         const tryNext = () => {
             if (index >= UPDATE_URLS.length) return Promise.reject(new Error('更新源不可达'));
+            const at = index;
             const url = UPDATE_URLS[index++];
             return gmGetText(url).then(text => {
                 const version = parseVersionHead(text);
                 if (!version) throw new Error('响应里没有版本号');
-                return version;
+                return { version: version, index: at };
             }).catch(() => tryNext());
         };
         return tryNext();
     }
 
-    /* 打开 raw .user.js：脚本管理器会拦截并弹出更新 / 安装页 */
-    function openUpdateInstall() {
-        const url = UPDATE_URLS[0];
+    /*
+     * 打开更新 / 安装入口：
+     *   - 远端版本是从 GitHub raw 取到的：直接打开 raw .user.js，脚本管理器会拦截并弹出更新页；
+     *   - 走的是 jsDelivr 镜像（说明当前网络访问不了 raw）：打开 GitHub Pages 上的安装页，
+     *     页面里点「安装脚本」即可装新版，不会打开一个加载不出来的 raw 地址。
+     */
+    function openUpdateInstall(sourceIndex) {
+        const url = sourceIndex === 0 ? UPDATE_URLS[0] : INSTALL_PAGE_URL;
         try {
             if (typeof GM_openInTab === 'function') {
                 GM_openInTab(url, { active: true });
@@ -34375,8 +34382,9 @@ defineI18nPage(I18N["zh-CN"], "repository/agents", () => ({
             updateStatus = '检查中…';
             syncFabMenu();
         }
-        fetchRemoteVersion().then(remoteVersion => {
+        fetchRemoteVersion().then(res => {
             updateChecking = false;
+            const remoteVersion = res.version;
             const data = loadUpd();
             data.lastCheck = Date.now();
             const newer = cmpVersion(remoteVersion, VERSION) > 0;
@@ -34386,7 +34394,7 @@ defineI18nPage(I18N["zh-CN"], "repository/agents", () => ({
                 if (newer) {
                     updateStatus = '发现 v' + remoteVersion + '，正在打开安装页…';
                     syncFabMenu();
-                    openUpdateInstall();
+                    openUpdateInstall(res.index);
                 } else {
                     updateStatus = '已是最新 v' + VERSION;
                     syncFabMenu();

@@ -35,7 +35,7 @@
 - 管理器菜单（Tampermonkey 脚本菜单）只剩一项「检查更新」，和齿轮菜单里的「检查更新」等价。
 - 更新源：先 `raw.githubusercontent.com` 的本仓库脚本地址，失败回退 `cdn.jsdelivr.net` 镜像；只请求前 4 KB（`Range: bytes=0-4095`）解析头部 `@version`。
 - 静默检查：页面载入 8 秒后执行，24 小时内查过就跳过（`ghc.upd.v1` 记录 `lastCheck / latest`）；发现新版本不弹页面，只在齿轮右上角亮橙色圆点。
-- 手动检查：显示「检查中… / 已是最新 v1.11.0 / 检查失败」，发现新版用 `GM_openInTab` 打开 raw 脚本地址，由脚本管理器弹出更新页。
+- 手动检查：显示「检查中… / 已是最新 v1.11.0 / 检查失败」，发现新版用 `GM_openInTab` 打开更新入口：raw 可达时打开 raw 脚本地址，由脚本管理器弹出更新页；只能走 jsDelivr 镜像时打开 GitHub Pages 安装页，点「安装脚本」即可。
 
 ## 还原原文怎么做的
 

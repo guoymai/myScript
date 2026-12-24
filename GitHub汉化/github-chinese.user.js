@@ -33845,6 +33845,7 @@ defineI18nPage(I18N["zh-CN"], "repository/agents", () => ({
     ];
     const UPDATE_INTERVAL = 24 * 3600 * 1000; // 24 小时静默检查一次
     const UPD_KEY = 'ghc.upd.v1';
+    const INSTALL_PAGE_URL = 'https://guoymai.github.io/myScript/GitHub%E6%B1%89%E5%8C%96/github-chinese-install.html';
 
     let updateChecking = false;   // 正在检查更新
     let updateStatus = '';        // 手动检查时齿轮菜单里显示的状态（关闭菜单即清除）
@@ -33910,24 +33911,30 @@ defineI18nPage(I18N["zh-CN"], "repository/agents", () => ({
         });
     }
 
-    /* 依次尝试各更新源（GitHub raw → jsDelivr 镜像），返回远端 @version；全部失败则 reject */
+    /* 依次尝试各更新源（GitHub raw → jsDelivr 镜像），返回 { version, index }；全部失败则 reject */
     function fetchRemoteVersion() {
         let index = 0;
         const tryNext = () => {
             if (index >= UPDATE_URLS.length) return Promise.reject(new Error('更新源不可达'));
+            const at = index;
             const url = UPDATE_URLS[index++];
             return gmGetText(url).then(text => {
                 const version = parseVersionHead(text);
                 if (!version) throw new Error('响应里没有版本号');
-                return version;
+                return { version: version, index: at };
             }).catch(() => tryNext());
         };
         return tryNext();
     }
 
-    /* 打开 raw .user.js：脚本管理器会拦截并弹出更新 / 安装页 */
-    function openUpdateInstall() {
-        const url = UPDATE_URLS[0];
+    /*
+     * 打开更新 / 安装入口：
+     *   - 远端版本是从 GitHub raw 取到的：直接打开 raw .user.js，脚本管理器会拦截并弹出更新页；
+     *   - 走的是 jsDelivr 镜像（说明当前网络访问不了 raw）：打开 GitHub Pages 上的安装页，
+     *     页面里点「安装脚本」即可装新版，不会打开一个加载不出来的 raw 地址。
+     */
+    function openUpdateInstall(sourceIndex) {
+        const url = sourceIndex === 0 ? UPDATE_URLS[0] : INSTALL_PAGE_URL;
         try {
             if (typeof GM_openInTab === 'function') {
                 GM_openInTab(url, { active: true });
@@ -33954,8 +33961,9 @@ defineI18nPage(I18N["zh-CN"], "repository/agents", () => ({
             updateStatus = '检查中…';
             syncFabMenu();
         }
-        fetchRemoteVersion().then(remoteVersion => {
+        fetchRemoteVersion().then(res => {
             updateChecking = false;
+            const remoteVersion = res.version;
             const data = loadUpd();
             data.lastCheck = Date.now();
             const newer = cmpVersion(remoteVersion, VERSION) > 0;
@@ -33965,7 +33973,7 @@ defineI18nPage(I18N["zh-CN"], "repository/agents", () => ({
                 if (newer) {
                     updateStatus = '发现 v' + remoteVersion + '，正在打开安装页…';
                     syncFabMenu();
-                    openUpdateInstall();
+                    openUpdateInstall(res.index);
                 } else {
                     updateStatus = '已是最新 v' + VERSION;
                     syncFabMenu();
