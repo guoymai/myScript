@@ -205,9 +205,9 @@ stroke-linejoin:round;fill:none`（实心图标如 GitHub 徽标用 `fill:curren
 每个分组区块 = 分组头（网站名 + 数量角标，右上角可带目录路径）+ 卡片网格；
 分组按脚本数量从多到少排列，搜索命中为空的分组整组隐藏。
 
-卡片由 `index.html` 调 GitHub Contents API 扫描目录生成：目录直接含
-`*.user.js` 按工具目录处理，否则逐层深入子目录找三件套（一个工具一个文件夹）；
-**排除隐藏目录、`node_modules`，以及 `docs` / `doc` 规范文档目录**（后者不是脚本）。
+卡片由 `index.html` 调 GitHub Git Trees API 一次取回整棵目录树生成：
+含 `*.user.js` 的目录即一个独立工具目录（一个工具一个文件夹），
+元数据从 raw 地址读取；**排除隐藏目录、`node_modules`，以及 `docs` / `doc` 规范文档目录**（后者不是脚本）。
 分组标签由脚本 `@match` 推导：`x.com` / `twitter.com` 归为 `x.com`，
 `*://*/*` 归入「通用」。封面优先取 `<脚本名>-preview.png`，找不到退回 `preview.png`。
 
