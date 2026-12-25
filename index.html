@@ -117,7 +117,7 @@
         GitHub
       </a>
     </div>
-    <p class="sub">脚本按网站分类：每个网站一个分区，分区内是该站的脚本卡片。新增脚本只需在对应网站目录下建功能文件夹、放好三件套，首页会自动出现。</p>
+    <p class="sub">脚本按网站分类：每个网站一个分区，分区内是该站的脚本卡片。新增脚本只需在对应网站目录下建功能文件夹、再为每个工具建一个独立文件夹放好三件套，首页会自动出现。</p>
   </header>
 
   <div class="bar">
@@ -132,8 +132,8 @@
 
   <footer>
     <span>扫描来源：<code>guoymai/myScript</code> 的脚本目录（按网站分组）</span>
-    <span>新增脚本：在网站目录下建功能文件夹，放 <code>*-install.html</code> 三件套</span>
-    <span>封面：功能文件夹内放 <code>*-preview.png</code> 自动当封面</span>
+    <span>新增脚本：网站目录 / 功能目录 / 工具目录，放 <code>*-install.html</code> 三件套</span>
+    <span>封面：工具目录内放 <code>*-preview.png</code> 自动当封面</span>
   </footer>
 </div>
 
@@ -153,6 +153,12 @@
   }
   function rawPath(dir, file) {
     return './' + encodeURIComponent(dir) + '/' + encodeURIComponent(file);
+  }
+  /* 读 .user.js / -install.html 内容走 raw 绝对地址，本地打开首页也能取到元数据 */
+  function rawFile(dir, file) {
+    return 'https://raw.githubusercontent.com/' + OWNER + '/' + REPO + '/' + BRANCH + '/' +
+      String(dir || '').split('/').filter(Boolean).map(encodeURIComponent).join('/') +
+      '/' + encodeURIComponent(file);
   }
 
   var COVER_NAMES = ['preview.png', 'cover.png', 'screenshot.png', 'banner.png', 'preview.jpg', 'cover.jpg'];
@@ -256,10 +262,11 @@
     var coverCands = (base ? [base.toLowerCase() + '-preview.png'] : []).concat(COVER_NAMES);
     var coverFile = (lower.filter(function (x) { return coverCands.indexOf(x.n) >= 0; })[0] || {}).f;
 
+    function ignore() { return null; }
     var jobs = [];
-    if (jsFile) jobs.push(getText(rawPath(dirName, jsFile.name)).then(parseUserscript));
+    if (jsFile) jobs.push(getText(rawFile(dirName, jsFile.name)).then(parseUserscript)['catch'](ignore));
     else jobs.push(Promise.resolve(null));
-    if (htmlFile) jobs.push(getText(rawPath(dirName, htmlFile.name)).then(parseHtml));
+    if (htmlFile) jobs.push(getText(rawFile(dirName, htmlFile.name)).then(parseHtml)['catch'](ignore));
     else jobs.push(Promise.resolve(null));
 
     return Promise.all(jobs).then(function (res) {
@@ -341,7 +348,9 @@
     });
     /* 整组都被过滤掉时，隐藏分组头 */
     Array.prototype.forEach.call(grid.querySelectorAll('.group'), function (el) {
-      var any = grid.querySelectorAll('.group[data-site="' + CSS.escape(el.getAttribute('data-site')) + '"] .card:not([style*="none"])').length;
+      var any = Array.prototype.some.call(el.querySelectorAll('.card'), function (c) {
+        return c.style.display !== 'none';
+      });
       el.style.display = any ? '' : 'none';
     });
     countEl.innerHTML = '共 <b>' + all.length + '</b> 个脚本 · <b>' + groups.length + '</b> 个网站' +
@@ -357,8 +366,8 @@
     if (btn) btn.addEventListener('click', function () { boot(); });
   }
 
-  /* 读一个目录：若目录里直接有 *.user.js，视为单个脚本目录；
-     否则视为网站目录，逐个子目录继续找脚本 */
+  /* 读一个目录：若目录里直接有 *.user.js，视为单个工具目录；
+     否则视为网站/功能目录，逐个子目录继续找脚本 */
   function scanDir(dirName, idx) {
     return fetch(api(dirName)).then(function (r) {
       if (!r.ok) throw new Error('HTTP ' + r.status);
@@ -366,7 +375,8 @@
     }).then(function (files) {
       var entries = Array.isArray(files) ? files : [];
       if (entries.some(function (x) { return /\.user\.js$/i.test(x.name); })) {
-        return [buildCard(dirName, entries, idx)];
+        /* 必须等 buildCard 完成后再返回卡片对象，不能直接把 Promise 塞进数组 */
+        return buildCard(dirName, entries, idx).then(function (card) { return [card]; });
       }
       var subdirs = entries.filter(function (x) { return x.type === 'dir'; });
       if (!subdirs.length) return [];
@@ -400,7 +410,7 @@
       });
       if (!dirs.length) {
         grid.innerHTML = '<div class="state">仓库里还没有脚本文件夹。<br>' +
-          '在网站目录下建功能文件夹，把 <code>*-install.html</code> 放进去，这里就会出现卡片。</div>';
+          '在网站目录下建功能目录与工具目录，把 <code>*-install.html</code> 放进去，这里就会出现卡片。</div>';
         countEl.textContent = '共 0 个脚本';
         return;
       }
@@ -411,7 +421,7 @@
         all = cards;
         if (!cards.length) {
           grid.innerHTML = '<div class="state">还没有可收录的脚本。<br>' +
-            '每个脚本放一个功能文件夹，包含 <code>*.user.js</code> 与 <code>*-install.html</code> 即可。</div>';
+            '每个工具单独放一个文件夹，包含 <code>*.user.js</code> 与 <code>*-install.html</code> 即可。</div>';
           countEl.textContent = '共 0 个脚本';
           return;
         }
