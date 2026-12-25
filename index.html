@@ -365,26 +365,76 @@
       (q ? '，匹配 <b>' + shown + '</b> 个' : '');
   }
 
-  function fail(msg) {
-    grid.innerHTML = '<div class="state">扫描仓库失败：' + esc(msg) +
-      '<br>可能是 GitHub API 限流（每小时 60 次），稍等片刻再试。' +
-      '<br><button id="retry">重新扫描</button></div>';
-    countEl.textContent = '扫描失败';
-    var btn = document.getElementById('retry');
-    if (btn) btn.addEventListener('click', function () { boot(); });
+  var CACHE_KEY = 'myscript:manifest:v1';
+
+  /* 补齐卡片展示用的配色与首字 */
+  function decorate(cards) {
+    return cards.map(function (d, i) {
+      var c = pick(PALETTE, i);
+      return {
+        title: d.title || '', desc: d.desc || '', href: d.href || '', cover: d.cover || '',
+        version: d.version || '', size: d.size || 0, dir: d.dir || '', site: d.site || '其他',
+        initial: ((d.title || d.dir || '?').trim().charAt(0) || '?'), c1: c[0], c2: c[1]
+      };
+    });
   }
 
-  function boot() {
-    all = [];
-    groups = [];
-    skeletons(4);
-    countEl.textContent = '正在扫描…';
+  function showCards(cards, fromCache) {
+    all = cards;
+    if (!cards.length) {
+      grid.innerHTML = '<div class="state">还没有可收录的脚本。<br>' +
+        '每个工具单独放一个文件夹，包含 <code>*.user.js</code> 与 <code>*-install.html</code> 即可。</div>';
+      countEl.textContent = '共 0 个脚本';
+      return;
+    }
+    /* 按网站分组，保持首次出现的顺序 */
+    var bySite = {};
+    var order = [];
+    var dirBySite = {};
+    cards.forEach(function (card) {
+      var label = card.site || '其他';
+      if (!bySite[label]) {
+        bySite[label] = [];
+        dirBySite[label] = [];
+        order.push(label);
+      }
+      bySite[label].push(card);
+      var topDir = String(card.dir).split('/')[0];
+      if (dirBySite[label].indexOf(topDir) < 0) dirBySite[label].push(topDir);
+    });
+    groups = order.map(function (label) {
+      return { label: label, cards: bySite[label], dirs: dirBySite[label] };
+    });
+    renderGroups();
+    applyFilter();
+    if (fromCache) countEl.innerHTML += ' · <span style="color:#c07a00">本地缓存</span>';
+  }
 
-    fetch(treeApi()).then(function (r) {
+  function getJson(url, timeoutMs) {
+    return getText(url, timeoutMs).then(function (t) {
+      var v = JSON.parse(t);
+      if (!Array.isArray(v)) throw new Error('清单格式不正确');
+      return v;
+    });
+  }
+
+  function cachedCards() {
+    try {
+      var v = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null');
+      return Array.isArray(v && v.cards) ? v.cards : null;
+    } catch (e) { return null; }
+  }
+
+  function saveCache(cards) {
+    try { localStorage.setItem(CACHE_KEY, JSON.stringify({ at: Date.now(), cards: cards })); } catch (e) {}
+  }
+
+  /* 兜底：manifest 不可用时再从 Git Trees API 扫描一次 */
+  function loadFromTree() {
+    return fetch(treeApi()).then(function (r) {
       if (!r.ok) throw new Error('HTTP ' + r.status);
       return r.json();
     }).then(function (data) {
-      /* 按所在目录归集文件，含 *.user.js 的目录即一个独立工具目录 */
       var byDir = {};
       ((data && data.tree) || []).forEach(function (e) {
         if (e.type !== 'blob') return;
@@ -399,44 +449,42 @@
       var dirs = Object.keys(byDir).filter(function (dir) {
         return byDir[dir].some(function (f) { return /\.user\.js$/i.test(f.name); });
       }).sort();
-      if (!dirs.length) {
-        grid.innerHTML = '<div class="state">仓库里还没有脚本文件夹。<br>' +
-          '在网站目录下建功能目录与工具目录，把 <code>*-install.html</code> 放进去，这里就会出现卡片。</div>';
-        countEl.textContent = '共 0 个脚本';
-        return;
-      }
-      countEl.textContent = '正在读取 ' + dirs.length + ' 个脚本…';
-      /* Promise.all 直接产出卡片对象数组，不再出现未展开的 Promise */
-      return Promise.all(dirs.map(function (dir, i) { return buildCard(dir, byDir[dir], i); }))
-        .then(function (cards) {
-        all = cards;
-        if (!cards.length) {
-          grid.innerHTML = '<div class="state">还没有可收录的脚本。<br>' +
-            '每个工具单独放一个文件夹，包含 <code>*.user.js</code> 与 <code>*-install.html</code> 即可。</div>';
-          countEl.textContent = '共 0 个脚本';
-          return;
-        }
-        /* 按网站分组，保持首次出现的顺序 */
-        var bySite = {};
-        var order = [];
-        var dirBySite = {};
-        cards.forEach(function (card) {
-          var label = card.site || '其他';
-          if (!bySite[label]) {
-            bySite[label] = [];
-            dirBySite[label] = [];
-            order.push(label);
-          }
-          bySite[label].push(card);
-          var topDir = String(card.dir).split('/')[0];
-          if (dirBySite[label].indexOf(topDir) < 0) dirBySite[label].push(topDir);
-        });
-        groups = order.map(function (label) {
-          return { label: label, cards: bySite[label], dirs: dirBySite[label] };
-        });
-        renderGroups();
-        applyFilter();
-      });
+      return Promise.all(dirs.map(function (dir, i) { return buildCard(dir, byDir[dir], i); }));
+    }).then(decorate);
+  }
+
+  /* 首选仓库内静态清单，零 GitHub API 调用；本地打开时退回 Pages 上的清单 */
+  function loadManifest() {
+    return getJson('./manifest.json', 6000)['catch'](function () {
+      return getJson('https://guoymai.github.io/myScript/manifest.json', 8000);
+    })['catch'](function () {
+      return loadFromTree();
+    }).then(decorate);
+  }
+
+  function fail(msg) {
+    var cache = cachedCards();
+    if (cache && cache.length) {
+      showCards(decorate(cache), true);
+      return;
+    }
+    grid.innerHTML = '<div class="state">加载脚本清单失败：' + esc(msg) +
+      '<br>已尝试静态清单与 GitHub API，请检查网络后重试。' +
+      '<br><button id="retry">重新加载</button></div>';
+    countEl.textContent = '加载失败';
+    var btn = document.getElementById('retry');
+    if (btn) btn.addEventListener('click', function () { boot(); });
+  }
+
+  function boot() {
+    all = [];
+    groups = [];
+    skeletons(4);
+    countEl.textContent = '正在读取脚本清单…';
+
+    loadManifest().then(function (cards) {
+      saveCache(cards);
+      showCards(cards, false);
     })['catch'](function (e) {
       fail(e && e.message ? e.message : '未知错误');
     });

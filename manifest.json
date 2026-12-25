@@ -1,0 +1,112 @@
+[
+  {
+    "title": "GitHub 界面中文化",
+    "desc": "中文化 GitHub 界面（词库来自 maboloshi/github-chinese，已内联，离线可用）：菜单、按钮、标题、设置项、仓库介绍翻译；新增界面语言自动检测、可拖动悬浮按钮与齿轮菜单（一键还原原文，正则功能 / 描述翻译 / 自动检测开关），支持检查更新并打开安装页。",
+    "href": "./GitHub%E6%B1%89%E5%8C%96/github-chinese-install.html",
+    "cover": "./GitHub%E6%B1%89%E5%8C%96/preview.png",
+    "version": "1.11.0",
+    "size": 2360362,
+    "dir": "GitHub汉化",
+    "site": "github.com"
+  },
+  {
+    "title": "X 福利鉴 · 头像评分 (FLHUNT)",
+    "desc": "接入 flj.info（福利鉴 / FLHUNT）：只在进入某用户主页时检测一次（评分 / 标签 / 账户评价 / 他人评论），结果缓存 1 小时；之后该用户头像右下角都会跟着彩色分数徽标（0-200 分，含信息流首屏）。主页里直接附上完整报告卡片（评分明细 + 账户评价 + 他人评论，带检测时间，可刷新、可折叠——折叠后在头像右侧菜单按钮前显示同尺寸圆圈分数，点击展开）。未收录 / 受限账号什么都不显示。查询只由进主页触发、缓存命中直接渲染、MutationObserver 去抖扫描，不给页面添卡顿。数据来自 flj.info（基于 Grok 的综合判断，仅供参考）。",
+    "href": "./x.com/%E4%BF%A1%E6%81%AF%E6%9F%A5%E8%AF%A2/xdk-flj-score/xdk-flj-score-install.html",
+    "cover": "./x.com/%E4%BF%A1%E6%81%AF%E6%9F%A5%E8%AF%A2/xdk-flj-score/xdk-flj-score-preview.png",
+    "version": "1.2.0",
+    "size": 51441,
+    "dir": "x.com/信息查询/xdk-flj-score",
+    "site": "x.com"
+  },
+  {
+    "title": "X 抖音模式 · 全屏右侧互动栏",
+    "desc": "全屏浏览视频时的抖音式界面：右侧竖排 推主头像（点击进入主页）/ 喜欢（心形，可点赞）/ 评论（从下方滑出占 2/3 屏，视频缩到上半部分；评论由隐藏 iframe 抓取后重排成「主评论 + 回复」层级，可展开/收起回复）/ 下载（调用「X 视频下载 · 简易版」的选源卡片）。全屏时隐藏 X 的播放进度条，手指按住进度条位置才显示并可拖动",
+    "href": "./x.com/%E5%AA%92%E4%BD%93%E5%B7%A5%E5%85%B7/xdk-douyin-mode/xdk-douyin-mode-install.html",
+    "cover": "./x.com/%E5%AA%92%E4%BD%93%E5%B7%A5%E5%85%B7/xdk-douyin-mode/xdk-douyin-mode-preview.png",
+    "version": "2.1.1",
+    "size": 81136,
+    "dir": "x.com/媒体工具/xdk-douyin-mode",
+    "site": "x.com"
+  },
+  {
+    "title": "X 图片保存 · 长按存相册",
+    "desc": "在 X 的图片查看器里长按图片 → 弹出「保存到相册」→ 下载原图（orig）直存手机相册 Pictures/XDesk，命名同视频：推文文案@作者",
+    "href": "./x.com/%E5%AA%92%E4%BD%93%E5%B7%A5%E5%85%B7/xdk-image-save/xdk-image-save-install.html",
+    "cover": "./x.com/%E5%AA%92%E4%BD%93%E5%B7%A5%E5%85%B7/xdk-image-save/xdk-image-save-preview.png",
+    "version": "1.0.1",
+    "size": 41781,
+    "dir": "x.com/媒体工具/xdk-image-save",
+    "site": "x.com"
+  },
+  {
+    "title": "X 视频下载 · 简易版",
+    "desc": "只做三件事：在播放器控制栏加一个下载按钮；点开弹出小卡片选择下载源（分辨率 / 有声）；下载后合并成单个文件直接保存到相册（命名：推文文案@作者.mp4，与完整版一致）",
+    "href": "./x.com/%E5%AA%92%E4%BD%93%E5%B7%A5%E5%85%B7/xdk-simple-video-download/xdk-simple-video-download-install.html",
+    "cover": "./x.com/%E5%AA%92%E4%BD%93%E5%B7%A5%E5%85%B7/xdk-simple-video-download/xdk-simple-video-download-preview.png",
+    "version": "1.0.1",
+    "size": 70013,
+    "dir": "x.com/媒体工具/xdk-simple-video-download",
+    "site": "x.com"
+  },
+  {
+    "title": "X 新 UI 胶囊 dock · 旧前端适配",
+    "desc": "当 x.com 下发的是旧前端（main.b0524d47）时，把底部栏改成新前端的圆角胶囊悬浮 dock 并上移发帖按钮；新前端页面自动不生效",
+    "href": "./x.com/%E7%95%8C%E9%9D%A2%E4%BC%98%E5%8C%96/xdk-newui-dock/xdk-newui-dock-install.html",
+    "cover": "./x.com/%E7%95%8C%E9%9D%A2%E4%BC%98%E5%8C%96/xdk-newui-dock/xdk-newui-dock-preview.png",
+    "version": "1.0.0",
+    "size": 26689,
+    "dir": "x.com/界面优化/xdk-newui-dock",
+    "site": "x.com"
+  },
+  {
+    "title": "X 去广告 · 移除广告推文",
+    "desc": "时间线里右上角带「广告 / Ad / Promoted」标识的推文直接从页面移除（不占位置）：document-start 注入隐藏样式，让虚拟列表在测量前就按 0 高度处理；已挂载的广告项补打隐藏标记（不改动/删除 React 管理的节点）",
+    "href": "./x.com/%E7%95%8C%E9%9D%A2%E4%BC%98%E5%8C%96/xdk-remove-ads/xdk-remove-ads-install.html",
+    "cover": "./x.com/%E7%95%8C%E9%9D%A2%E4%BC%98%E5%8C%96/xdk-remove-ads/xdk-remove-ads-preview.png",
+    "version": "1.0.1",
+    "size": 30387,
+    "dir": "x.com/界面优化/xdk-remove-ads",
+    "site": "x.com"
+  },
+  {
+    "title": "XDesk Cookie 二维码生成器",
+    "desc": "在电脑浏览器一键生成包含 x.com 登录态的二维码，XDesk App 扫码导入覆盖。用 Tampermonkey 的 GM_cookie 读取 HttpOnly 的 auth_token；压缩载荷适配二维码容量。",
+    "href": "./x.com/%E7%99%BB%E5%BD%95%E5%AF%BC%E5%85%A5/xdesk-cookie-qr/xdesk-cookie-qr-install.html",
+    "cover": "./x.com/%E7%99%BB%E5%BD%95%E5%AF%BC%E5%85%A5/xdesk-cookie-qr/xdesk-cookie-qr-preview.png",
+    "version": "1.0.0",
+    "size": 37032,
+    "dir": "x.com/登录导入/xdesk-cookie-qr",
+    "site": "x.com"
+  },
+  {
+    "title": "X 视频下载 · yt-dlp 本地桥接",
+    "desc": "在 X（x.com / twitter.com）视频播放器控制栏与右下角悬浮入口一键下载视频：自动识别页面视频并读取推文标题和缩略图，可选清晰度（默认最高原画质），经本机 yt-dlp 桥接服务下载并显示实时进度，完成后可直接在访达打开；优先访客解析，必要时才使用登录 Cookie 重试。",
+    "href": "./X%E8%A7%86%E9%A2%91%E4%B8%8B%E8%BD%BD/x-ytdlp-install.html",
+    "cover": "./X%E8%A7%86%E9%A2%91%E4%B8%8B%E8%BD%BD/preview.png",
+    "version": "1.5.0",
+    "size": 92221,
+    "dir": "X视频下载",
+    "site": "x.com"
+  },
+  {
+    "title": "图鉴 · 网页图片批量下载器",
+    "desc": "像逛图库一样浏览网页上的所有图片：自动标记细长横幅与疑似广告图，勾选后可选择一个文件夹逐张写入（支持批量重命名），或打包 ZIP；并能把广告图床加入黑名单永久屏蔽。",
+    "href": "./%E5%9B%BE%E9%89%B4/image-gallery-grabber-install.html",
+    "cover": "./%E5%9B%BE%E9%89%B4/preview.png",
+    "version": "1.2.0",
+    "size": 167299,
+    "dir": "图鉴",
+    "site": "通用"
+  },
+  {
+    "title": "视频嗅探 · 网页视频下载器（可选分辨率）",
+    "desc": "嗅探当前页面上的视频：读取 <video>、拦截已加载的 mp4/m3u8 请求，解析 HLS 主播放列表的分辨率档位，按你选定的分辨率下载成单个文件；对 x.com（X）做了专门适配：优先抓取「音视频合一」的 mp4 直链，音轨分离源在下载视频后自动附带音频轨，不再下载出无声视频；下载图标直接嵌入播放器控制栏按钮排（与全屏/分享并排，X 改版自动回退为悬浮按钮）；每 24 小时自动检查新版本，发现新版会在面板提示并可一键安装。",
+    "href": "./%E8%A7%86%E9%A2%91%E4%B8%8B%E8%BD%BD/video-catcher-install.html",
+    "cover": "./%E8%A7%86%E9%A2%91%E4%B8%8B%E8%BD%BD/preview.png",
+    "version": "2.2.4",
+    "size": 183211,
+    "dir": "视频下载",
+    "site": "通用"
+  }
+]

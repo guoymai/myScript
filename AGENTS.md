@@ -36,8 +36,9 @@
 - 仓库目录按**网站**组织：顶层目录是网站分组（如 `x.com/`），网站目录下按功能建子目录，
   功能目录下**一个工具一个独立文件夹**放三件套；脚本直接放顶层目录的旧结构（如 `视频下载/`）
   同样收录。
-- 首页 `index.html` 调 GitHub Git Trees API 一次取回整棵仓库树，
-  含 `*.user.js` 的目录即视为一个独立工具目录，**不需改首页**。
+- 首页 `index.html` 直接读取仓库根目录的静态 `manifest.json`（由 `tools/gen-manifest.mjs`
+  从目录自动生成，push 后 GitHub Actions 自动更新），**访问首页不调用 GitHub API、不受 60 次/小时限流影响**；
+  清单不可用时才退回 Pages 上的清单、Git Trees API，最后用浏览器本地缓存兜底。
 - 首页卡片按网站分组：网站标签由脚本 `@match` 推导，`x.com` / `twitter.com` 归为 `x.com` 一组，
   `*://*/*` 归入「通用」；分组按脚本数量从多到少排列。
 - 卡片标题取 userscript 的 `@name`，描述取 `@description`，版本取 `@version`。
